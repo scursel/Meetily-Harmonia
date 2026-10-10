@@ -22,6 +22,9 @@ export function useTemplates() {
         }>;
         console.log('Available templates:', templates);
         setAvailableTemplates(templates);
+        if (templates.some(t => t.id === 'ata_conselho_harmonia')) {
+          setSelectedTemplate('ata_conselho_harmonia');
+        }
       } catch (error) {
         console.error('Failed to fetch templates:', error);
       }

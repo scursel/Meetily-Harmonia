@@ -63,12 +63,30 @@ function cleanStopWords(text: string): string {
     return cleanedText.replace(/\s+/g, ' ').trim();
 }
 
+function getSpeakerBadge(speaker?: string) {
+    if (!speaker) return null;
+    const num = speaker.replace(/^speaker_/, '');
+    const palette = [
+        'bg-blue-100 text-blue-800 border-blue-200',
+        'bg-emerald-100 text-emerald-800 border-emerald-200',
+        'bg-purple-100 text-purple-800 border-purple-200',
+        'bg-amber-100 text-amber-800 border-amber-200',
+        'bg-rose-100 text-rose-800 border-rose-200',
+        'bg-cyan-100 text-cyan-800 border-cyan-200',
+    ];
+    const n = parseInt(num, 10);
+    const colorClass = isNaN(n) ? 'bg-gray-100 text-gray-800 border-gray-200' : palette[(n - 1) % palette.length];
+    const label = isNaN(n) ? speaker : `Falante ${num}`;
+    return { colorClass, label };
+}
+
 // Memoized transcript segment component
 const TranscriptSegment = memo(function TranscriptSegment({
     id,
     timestamp,
     text,
     confidence,
+    speaker,
     isStreaming,
     showConfidence,
 }: {
@@ -76,10 +94,12 @@ const TranscriptSegment = memo(function TranscriptSegment({
     timestamp: number;
     text: string;
     confidence?: number;
+    speaker?: string;
     isStreaming: boolean;
     showConfidence: boolean;
 }) {
     const displayText = cleanStopWords(text) || (text.trim() === '' ? '[Silence]' : text);
+    const speakerBadge = getSpeakerBadge(speaker);
 
     return (
         <div id={`segment-${id}`} className="mb-3">
@@ -97,6 +117,13 @@ const TranscriptSegment = memo(function TranscriptSegment({
                     </TooltipContent>
                 </Tooltip>
                 <div className="flex-1">
+                    {speakerBadge && (
+                        <div className="mb-1">
+                            <span className={`inline-flex items-center text-xs font-semibold px-2 py-0.5 rounded-full border ${speakerBadge.colorClass}`}>
+                                {speakerBadge.label}
+                            </span>
+                        </div>
+                    )}
                     {isStreaming ? (
                         <div className="bg-gray-100 border border-gray-200 rounded-lg px-3 py-2">
                             <p className="text-base text-gray-800 leading-relaxed">{displayText}</p>
@@ -294,6 +321,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         timestamp={segment.timestamp}
                                         text={getDisplayText(segment)}
                                         confidence={segment.confidence}
+                                        speaker={segment.speaker}
                                         isStreaming={isStreaming}
                                         showConfidence={showConfidence}
                                     />
@@ -350,6 +378,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         timestamp={segment.timestamp}
                                         text={getDisplayText(segment)}
                                         confidence={segment.confidence}
+                                        speaker={segment.speaker}
                                         isStreaming={isStreaming}
                                         showConfidence={showConfidence}
                                     />

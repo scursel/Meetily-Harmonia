@@ -1,0 +1,37 @@
+{
+  "name": "Ata de Reunião do Conselho - Colégio Harmonia",
+  "description": "Modelo executivo estruturado para reuniões de conselho e diretoria escolar do Colégio Harmonia, com identificação de falantes, deliberações e tabela de encaminhamentos.",
+  "sections": [
+    {
+      "title": "Abertura e Participantes",
+      "instruction": "Identifique a abertura da reunião e relacione os participantes e interlocutores que fizeram uso da palavra (indicando Falante 1, Falante 2, etc., e seus nomes se mencionados no áudio).",
+      "format": "paragraph"
+    },
+    {
+      "title": "Resumo Executivo",
+      "instruction": "Apresente uma síntese executiva e objetiva da reunião em 2 a 3 parágrafos, destacando os temas centrais discutidos pela mesa diretora.",
+      "format": "paragraph"
+    },
+    {
+      "title": "Pautas e Discussões Principais",
+      "instruction": "Divida em tópicos ou bullet points os principais assuntos debatidos, resumindo as intervenções, argumentos e contribuições de cada interlocutor com clareza e precisão.",
+      "format": "list"
+    },
+    {
+      "title": "Deliberações e Decisões do Conselho",
+      "instruction": "Liste todas as decisões tomadas, itens aprovados, rejeitados ou postergados pelo conselho.",
+      "format": "list"
+    },
+    {
+      "title": "Plano de Ações e Encaminhamentos",
+      "instruction": "Relacione todas as tarefas, compromissos e encaminhamentos atribuídos com prazos e responsáveis. Utilize a tabela Markdown a seguir com as referências temporais dos segmentos transcritos.",
+      "format": "list",
+      "item_format": "| **Responsável / Falante** | **Ação / Encaminhamento** | **Prazo** | **Referência Temporal / Segmento** |\n| --- | --- | --- | --- |"
+    },
+    {
+      "title": "Encerramento e Próximos Passos",
+      "instruction": "Registre o encerramento da sessão e a definição de datas ou temas para as próximas reuniões.",
+      "format": "paragraph"
+    }
+  ]
+}

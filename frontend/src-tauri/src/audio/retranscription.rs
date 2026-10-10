@@ -226,6 +226,19 @@ async fn run_retranscription<R: Runtime>(
     .map_err(|e| anyhow!("Resample task panicked: {}", e))?;
     info!("Converted to 16kHz mono format: {} samples", audio_samples.len());
 
+    let wav_16k_path = folder_path.join("audio_16k.wav");
+    {
+        let samples_clone = audio_samples.clone();
+        let wav_path_clone = wav_16k_path.clone();
+        tokio::task::spawn_blocking(move || {
+            crate::diarization::save_wav_16k_mono(&samples_clone, &wav_path_clone)
+        })
+        .await
+        .map_err(|e| anyhow!("Failed to spawn WAV saver task: {}", e))?
+        .map_err(|e| anyhow!("Failed to write 16kHz WAV: {}", e))?;
+        info!("Saved 16kHz mono WAV for diarization: {}", wav_16k_path.display());
+    }
+
     emit_progress(&app, &meeting_id, "vad", 20, "Detecting speech segments...");
 
     // Check for cancellation
@@ -417,10 +430,22 @@ async fn run_retranscription<R: Runtime>(
         return Err(anyhow!("Retranscription cancelled"));
     }
 
-    emit_progress(&app, &meeting_id, "saving", 80, "Saving transcripts...");
+    emit_progress(&app, &meeting_id, "diarizing", 78, "Identificando interlocutores (Nemotron-3 Diarization)...");
 
     // Create transcript segments with proper timestamps from VAD
-    let segments = create_transcript_segments(&all_transcripts);
+    let mut segments = create_transcript_segments(&all_transcripts);
+
+    match crate::diarization::run_diarization(&wav_16k_path).await {
+        Ok(turns) => {
+            info!("Diarization completed with {} turns", turns.len());
+            crate::diarization::apply_speakers(&mut segments, &turns);
+        }
+        Err(e) => {
+            warn!("Diarization skipped/failed: {}. Continuing without speaker tags.", e);
+        }
+    }
+
+    emit_progress(&app, &meeting_id, "saving", 85, "Saving transcripts...");
 
     // Save to database
     let app_state = app
@@ -442,8 +467,8 @@ async fn run_retranscription<R: Runtime>(
 
     for segment in &segments {
         sqlx::query(
-            "INSERT INTO transcripts (id, meeting_id, transcript, timestamp, audio_start_time, audio_end_time, duration)
-             VALUES (?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO transcripts (id, meeting_id, transcript, timestamp, audio_start_time, audio_end_time, duration, speaker)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
         )
         .bind(&segment.id)
         .bind(&meeting_id)
@@ -452,6 +477,7 @@ async fn run_retranscription<R: Runtime>(
         .bind(segment.audio_start_time)
         .bind(segment.audio_end_time)
         .bind(segment.duration)
+        .bind(&segment.speaker)
         .execute(&mut *tx)
         .await
         .map_err(|e| anyhow!("Failed to insert transcript: {}", e))?;

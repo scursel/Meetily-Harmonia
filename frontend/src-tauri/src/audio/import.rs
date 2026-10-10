@@ -420,6 +420,19 @@ async fn run_import<R: Runtime>(
         audio_samples.len()
     );
 
+    let wav_16k_path = meeting_folder.join("audio_16k.wav");
+    {
+        let samples_clone = audio_samples.clone();
+        let wav_path_clone = wav_16k_path.clone();
+        tokio::task::spawn_blocking(move || {
+            crate::diarization::save_wav_16k_mono(&samples_clone, &wav_path_clone)
+        })
+        .await
+        .map_err(|e| anyhow!("Failed to spawn WAV saver task: {}", e))?
+        .map_err(|e| anyhow!("Failed to write 16kHz WAV: {}", e))?;
+        info!("Saved 16kHz mono WAV for diarization: {}", wav_16k_path.display());
+    }
+
     emit_progress(&app, "vad", 25, "Detecting speech segments...");
 
     // Check for cancellation
@@ -628,10 +641,23 @@ async fn run_import<R: Runtime>(
         return Err(anyhow!("Import cancelled"));
     }
 
-    emit_progress(&app, "saving", 85, "Creating meeting...");
+    emit_progress(&app, "diarizing", 82, "Identificando interlocutores (Nemotron-3 Diarization)...");
 
     // Create transcript segments
-    let segments = create_transcript_segments(&all_transcripts);
+    let mut segments = create_transcript_segments(&all_transcripts);
+
+    // Diarize audio with Nemotron-3 Diarization via NeMo-Speech
+    match crate::diarization::run_diarization(&wav_16k_path).await {
+        Ok(turns) => {
+            info!("Diarization completed with {} turns", turns.len());
+            crate::diarization::apply_speakers(&mut segments, &turns);
+        }
+        Err(e) => {
+            warn!("Diarization skipped/failed: {}. Transcripts will continue without speaker tags.", e);
+        }
+    }
+
+    emit_progress(&app, "saving", 88, "Creating meeting...");
 
     // Save to database
     let app_state = app
@@ -720,8 +746,8 @@ async fn create_meeting_with_transcripts(
     // Insert transcripts
     for segment in segments {
         sqlx::query(
-            "INSERT INTO transcripts (id, meeting_id, transcript, timestamp, audio_start_time, audio_end_time, duration)
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO transcripts (id, meeting_id, transcript, timestamp, audio_start_time, audio_end_time, duration, speaker)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&segment.id)
         .bind(&meeting_id)
@@ -730,6 +756,7 @@ async fn create_meeting_with_transcripts(
         .bind(segment.audio_start_time)
         .bind(segment.audio_end_time)
         .bind(segment.duration)
+        .bind(&segment.speaker)
         .execute(&mut *tx)
         .await
         .map_err(|e| anyhow!("Failed to insert transcript: {}", e))?;
@@ -1182,6 +1209,7 @@ mod tests {
                 audio_start_time: Some(0.0),
                 audio_end_time: Some(1.5),
                 duration: Some(1.5),
+                speaker: None,
             },
             TranscriptSegment {
                 id: "t-2".to_string(),
@@ -1190,6 +1218,7 @@ mod tests {
                 audio_start_time: Some(2.0),
                 audio_end_time: Some(3.5),
                 duration: Some(1.5),
+                speaker: None,
             },
         ];
 
