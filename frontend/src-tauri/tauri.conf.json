@@ -7,7 +7,7 @@
         "frontendDist": "../out",
         "devUrl": "http://localhost:3118",
         "beforeDevCommand": "npm run dev",
-        "beforeBuildCommand": ""
+        "beforeBuildCommand": "npm run build"
     },
     "app": {
         "windows": [
@@ -97,7 +97,8 @@
             "icons/app_icon.ico"
         ],
         "resources": [
-            "templates/*.json"
+            "templates/*.json",
+            "../share/nemo-speech/model-index.json"
         ],
         "externalBin": [
             "binaries/llama-helper",

@@ -25,7 +25,9 @@ pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .menu(&menu)
         .tooltip("Meetily")
         .icon(app.default_window_icon().unwrap().clone())
-        .on_menu_event(|app, event| handle_menu_event(app, event.id.as_ref()))
+        .on_menu_event(|app, event| {
+            handle_menu_event(app, event.id.as_ref())
+        })
         .on_tray_icon_event(|tray, event| {
             if let tauri::tray::TrayIconEvent::Click {
                 button: tauri::tray::MouseButton::Left,
@@ -44,7 +46,8 @@ pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     Ok(())
 }
 
-fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, item_id: &str) {
+pub(crate) fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, item_id: &str) {
+    log::info!("Tray menu item clicked: '{}'", item_id);
     match item_id {
         "toggle_recording" => toggle_recording_handler(app),
         "pause_recording" => pause_recording_handler(app),
@@ -58,8 +61,13 @@ fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, item_id: &str) {
             }
         }
         "check_updates" => check_updates_handler(app),
-        "quit" => app.exit(0),
-        _ => {}
+        "quit" => {
+            log::info!("Quit command triggered from tray menu");
+            app.exit(0);
+        }
+        unknown => {
+            log::warn!("Unhandled tray menu item clicked: '{}'", unknown);
+        }
     }
 }
 fn toggle_recording_handler<R: Runtime>(app: &AppHandle<R>) {
@@ -402,6 +410,7 @@ fn build_menu<R: Runtime>(
 }
 
 pub(crate) fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
+    log::info!("focus_main_window called");
     if let Some(window) = app.get_webview_window("main") {
         if let Err(e) = window.unminimize() {
             log::error!("Failed to unminimize main window: {}", e);
@@ -411,6 +420,9 @@ pub(crate) fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
             log::error!("Failed to show main window: {}", e);
         }
 
+        let _ = window.set_always_on_top(true);
+        let _ = window.set_always_on_top(false);
+
         if let Err(e) = window.set_focus() {
             log::error!("Failed to focus main window: {}", e);
         }
@@ -418,6 +430,7 @@ pub(crate) fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
         if let Err(e) = window.eval("window.focus()") {
             log::error!("Failed to focus main webview: {}", e);
         }
+        log::info!("focus_main_window completed successfully");
     } else {
         log::warn!("Could not find main window");
     }

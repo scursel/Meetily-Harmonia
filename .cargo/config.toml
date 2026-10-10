@@ -1,0 +1,11 @@
+# Build reproducibility fix (auditoria 10/10/2026)
+#
+# whisper-rs-sys 0.11.1 gera bindings via bindgen em tempo de build. Neste ambiente
+# (LLVM/clang 23 em C:\Program Files\LLVM + bindgen 0.69.5) o bindgen produz bindings
+# incorretos: whisper_full_params vira struct opaca e os enums saem como i32,
+# o que quebra whisper-rs 0.13.2 com ~78 erros (E0308/E0609) em build limpo.
+#
+# O proprio crate traz bindings pre-gerados confiaveis em src/bindings.rs; esta flag
+# faz o build script copia-los em vez de invocar o bindgen.
+[env]
+WHISPER_DONT_GENERATE_BINDINGS = "1"
