@@ -469,9 +469,6 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .on_menu_event(|app, event| {
-            crate::tray::handle_menu_event(app, event.id().as_ref());
-        })
         .manage(whisper_engine::parallel_commands::ParallelProcessorState::new())
         .manage(Arc::new(RwLock::new(
             None::<notifications::manager::NotificationManager<tauri::Wry>>,
@@ -595,6 +592,13 @@ pub fn run() {
                 let templates_dir = resource_path.join("templates");
                 log::info!("Setting bundled templates directory to: {:?}", templates_dir);
                 summary::templates::set_bundled_templates_dir(templates_dir);
+
+                let model_index = resource_path.join("share/nemo-speech/model-index.json");
+                if model_index.exists() {
+                    diarization::nemo_speech::set_bundled_model_index(model_index);
+                } else {
+                    log::info!("Bundled nemo-speech model-index not present; binary will use its own resolution");
+                }
             } else {
                 log::warn!("Failed to resolve resource directory for templates");
             }

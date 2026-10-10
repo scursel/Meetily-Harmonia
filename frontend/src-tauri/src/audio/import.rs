@@ -420,18 +420,10 @@ async fn run_import<R: Runtime>(
         audio_samples.len()
     );
 
-    let wav_16k_path = meeting_folder.join("audio_16k.wav");
-    {
-        let samples_clone = audio_samples.clone();
-        let wav_path_clone = wav_16k_path.clone();
-        tokio::task::spawn_blocking(move || {
-            crate::diarization::save_wav_16k_mono(&samples_clone, &wav_path_clone)
-        })
-        .await
-        .map_err(|e| anyhow!("Failed to spawn WAV saver task: {}", e))?
-        .map_err(|e| anyhow!("Failed to write 16kHz WAV: {}", e))?;
-        info!("Saved 16kHz mono WAV for diarization: {}", wav_16k_path.display());
-    }
+    // As amostras 16 kHz ficam em um `Arc` porque a VAD consome o Vec original e a diarização
+    // (mais adiante) ainda precisa delas. Sem o Arc seria preciso clonar o buffer inteiro
+    // (centenas de MB em reuniões longas).
+    let audio_samples = Arc::new(audio_samples);
 
     emit_progress(&app, "vad", 25, "Detecting speech segments...");
 
@@ -443,10 +435,11 @@ async fn run_import<R: Runtime>(
 
     // Use VAD to find speech segments
     let app_for_vad = app.clone();
+    let samples_for_vad = Arc::clone(&audio_samples);
 
     let speech_segments = tokio::task::spawn_blocking(move || {
         get_speech_chunks_with_progress(
-            &audio_samples,
+            &samples_for_vad,
             VAD_REDEMPTION_TIME_MS,
             |vad_progress, segments_found| {
                 let overall_progress = 25 + (vad_progress as f32 * 0.05) as u32;
@@ -646,15 +639,43 @@ async fn run_import<R: Runtime>(
     // Create transcript segments
     let mut segments = create_transcript_segments(&all_transcripts);
 
-    // Diarize audio with Nemotron-3 Diarization via NeMo-Speech
-    match crate::diarization::run_diarization(&wav_16k_path).await {
-        Ok(turns) => {
-            info!("Diarization completed with {} turns", turns.len());
-            crate::diarization::apply_speakers(&mut segments, &turns);
+    // O WAV 16 kHz só é gerado quando a diarização realmente vai rodar e é removido no fim.
+    // Uma falha ao gravá-lo é não fatal: a importação continua sem identificação de falantes.
+    let wav_16k_path = meeting_folder.join("audio_16k.wav");
+    let samples_for_wav = Arc::clone(&audio_samples);
+    let wav_path_for_task = wav_16k_path.clone();
+    let wav_ready = match tokio::task::spawn_blocking(move || {
+        crate::diarization::save_wav_16k_mono(&samples_for_wav, &wav_path_for_task)
+    })
+    .await
+    {
+        Ok(Ok(())) => {
+            info!("Saved 16kHz mono WAV for diarization: {}", wav_16k_path.display());
+            true
+        }
+        Ok(Err(e)) => {
+            warn!("Failed to write 16kHz WAV for diarization: {}. Continuing without speaker tags.", e);
+            false
         }
         Err(e) => {
-            warn!("Diarization skipped/failed: {}. Transcripts will continue without speaker tags.", e);
+            warn!("WAV saver task failed: {}. Continuing without speaker tags.", e);
+            false
         }
+    };
+
+    if wav_ready {
+        // Diarize audio with Nemotron-3 Diarization via NeMo-Speech
+        match crate::diarization::run_diarization(&wav_16k_path).await {
+            Ok(turns) => {
+                info!("Diarization completed with {} turns", turns.len());
+                crate::diarization::apply_speakers(&mut segments, &turns);
+            }
+            Err(e) => {
+                warn!("Diarization skipped/failed: {}. Transcripts will continue without speaker tags.", e);
+            }
+        }
+
+        crate::diarization::remove_temp_wav(&wav_16k_path);
     }
 
     emit_progress(&app, "saving", 88, "Creating meeting...");

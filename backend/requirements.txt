@@ -8,3 +8,10 @@ uvicorn==0.34.0
 python-multipart==0.0.20
 aiosqlite==0.21.0
 ollama==0.5.2
+# pydantic-ai 0.2.15 imports opentelemetry._events (removed in opentelemetry >=1.29)
+# and anthropic Beta* types (changed after anthropic 0.5x); pydantic-ai-slim requires
+# opentelemetry-api>=1.28.0, so 1.28.x is the only window that satisfies both.
+opentelemetry-api==1.28.0
+opentelemetry-sdk==1.28.0
+opentelemetry-semantic-conventions==0.49b0
+anthropic==0.52.0

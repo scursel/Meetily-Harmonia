@@ -41,9 +41,21 @@ app = FastAPI(
 )
 
 # Configure CORS
+# Esta API roda localmente e NAO tem autenticacao: expor `allow_origins=["*"]` permitia que
+# qualquer pagina web aberta no navegador (ou host na LAN) lesse chaves de API em texto claro
+# pelos endpoints /get-api-key e /get-model-config. Mantemos apenas as origens do proprio app
+# (webview do Tauri) e do dev server local.
+ALLOWED_ORIGINS = [
+    "http://localhost:3118",
+    "http://127.0.0.1:3118",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+    "tauri://localhost",
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],     # Allow all origins for testing
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],     # Allow all methods
     allow_headers=["*"],     # Allow all headers
@@ -643,4 +655,6 @@ async def shutdown_event():
 if __name__ == "__main__":
     import multiprocessing
     multiprocessing.freeze_support()
-    uvicorn.run("main:app", host="0.0.0.0", port=5167, reload=True)
+    # 127.0.0.1: evita expor a API sem autenticacao para a rede local.
+    # reload=False: o modo de recarga nao deve ficar ativo na execucao normal.
+    uvicorn.run("main:app", host="127.0.0.1", port=5167, reload=False)

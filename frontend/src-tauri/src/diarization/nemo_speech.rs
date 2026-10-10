@@ -1,7 +1,11 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
+
 use anyhow::{anyhow, Context, Result};
 use serde::Deserialize;
 use tokio::process::Command;
+
 use crate::diarization::alignment::SpeakerTurn;
 
 #[derive(Debug, Deserialize)]
@@ -16,6 +20,35 @@ struct NemoSpeechRawSegment {
     start: f64,
     end: f64,
     speaker: serde_json::Value,
+}
+
+/// Tempo máximo padrão de execução da diarização (30 minutos).
+const DEFAULT_TIMEOUT_SECS: u64 = 1800;
+
+static BUNDLED_MODEL_INDEX: std::sync::LazyLock<std::sync::RwLock<Option<PathBuf>>> =
+    std::sync::LazyLock::new(|| std::sync::RwLock::new(None));
+
+/// Define o caminho do `model-index.json` embutido nos recursos do app
+/// (chamado uma vez no startup, mesmo padrão de `templates::set_bundled_templates_dir`).
+pub fn set_bundled_model_index(path: PathBuf) {
+    log::info!("Bundled nemo-speech model-index set to: {:?}", path);
+    if let Ok(mut idx) = BUNDLED_MODEL_INDEX.write() {
+        *idx = Some(path);
+    }
+}
+
+/// Resolve o `model-index.json` a passar ao binário: recurso embutido primeiro,
+/// depois o caminho relativo à instalação que o binário tenta sozinho.
+fn resolve_model_index() -> Option<PathBuf> {
+    if let Ok(idx) = BUNDLED_MODEL_INDEX.read() {
+        if let Some(path) = idx.clone() {
+            if path.exists() {
+                return Some(path);
+            }
+            log::warn!("Bundled nemo-speech model-index não existe mais: {:?}", path);
+        }
+    }
+    None
 }
 
 /// Converte a saída JSON do NeMo-Speech em uma lista de turnos de fala padronizados.
@@ -50,61 +83,217 @@ pub fn parse_nemo_speech_json(raw_json: &str) -> Result<Vec<SpeakerTurn>> {
     Ok(turns)
 }
 
-/// Executa a diarização usando o binário nemo-speech na GPU CUDA.
-/// Procura o binário em binaries/ ou no PATH do sistema.
+/// Triple do alvo de compilação (mesmo nome usado pelo Tauri nos sidecars).
+fn target_triple() -> &'static str {
+    if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        "x86_64-pc-windows-msvc"
+    } else if cfg!(all(target_os = "windows", target_arch = "aarch64")) {
+        "aarch64-pc-windows-msvc"
+    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+        "x86_64-apple-darwin"
+    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        "aarch64-apple-darwin"
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        "aarch64-unknown-linux-gnu"
+    } else {
+        "x86_64-unknown-linux-gnu"
+    }
+}
+
+/// Nomes possíveis do executável (o Tauri empacota o sidecar com o sufixo do target triple).
+fn binary_names() -> Vec<String> {
+    let triple = target_triple();
+    if cfg!(windows) {
+        vec![
+            format!("nemo-speech-{}.exe", triple),
+            "nemo-speech.exe".to_string(),
+        ]
+    } else {
+        vec![
+            format!("nemo-speech-{}", triple),
+            "nemo-speech".to_string(),
+        ]
+    }
+}
+
+/// Resolve o caminho do binário nemo-speech.
+///
+/// Mesma estratégia do sidecar do llama-helper (`summary/summary_engine/sidecar.rs`):
+/// 1. override pela variável de ambiente `MEETILY_NEMO_SPEECH`;
+/// 2. ao lado do executável atual (com e sem sufixo de target triple e em `binaries/`);
+/// 3. `binaries/` do crate (execução via `cargo`/`tauri dev`);
+/// 4. PATH do sistema (fallback final).
+pub fn resolve_nemo_speech_binary() -> PathBuf {
+    if let Ok(env_path) = std::env::var("MEETILY_NEMO_SPEECH") {
+        if !env_path.trim().is_empty() {
+            let candidate = PathBuf::from(env_path.trim());
+            if candidate.is_file() {
+                return candidate;
+            }
+            log::warn!(
+                "MEETILY_NEMO_SPEECH aponta para '{}', que não existe; continuando a busca",
+                candidate.display()
+            );
+        }
+    }
+
+    let names = binary_names();
+    let mut candidates: Vec<PathBuf> = Vec::new();
+
+    if let Ok(current_exe) = std::env::current_exe() {
+        if let Some(exe_dir) = current_exe.parent() {
+            for name in &names {
+                candidates.push(exe_dir.join(name));
+                candidates.push(exe_dir.join("binaries").join(name));
+            }
+        }
+    }
+
+    if let Ok(manifest_dir) = std::env::var("CARGO_MANIFEST_DIR") {
+        let manifest_dir = PathBuf::from(manifest_dir);
+        for name in &names {
+            candidates.push(manifest_dir.join("binaries").join(name));
+        }
+    }
+
+    for candidate in &candidates {
+        if candidate.is_file() {
+            return candidate.clone();
+        }
+    }
+
+    // Último recurso: deixa o sistema operacional resolver pelo PATH.
+    PathBuf::from(
+        names
+            .last()
+            .cloned()
+            .unwrap_or_else(|| "nemo-speech".to_string()),
+    )
+}
+
+/// Executa a diarização usando o binário nemo-speech.
+///
+/// - dispositivo configurável por `MEETILY_DIARIZATION_DEVICE` (padrão `auto`, que deixa o
+///   binário escolher GPU ou CPU);
+/// - se a execução falhar no dispositivo configurado, tenta uma vez em `cpu`;
+/// - respeita `MEETILY_DIARIZATION_TIMEOUT_SECS` (padrão 30 min) para nunca travar a importação;
+/// - remove o arquivo temporário de saída em todos os caminhos.
 pub async fn run_diarization(wav_path: &Path) -> Result<Vec<SpeakerTurn>> {
-    let binary_candidates = [
-        // No diretório de ferramentas do projeto
-        Path::new("d:\\Transcriber\\tools\\nemo-speech\\nemo-speech-0.2.0-windows-x86_64-cuda\\bin\\nemo-speech.exe").to_path_buf(),
-        // No diretório binaries de desenvolvimento
-        Path::new("d:\\Transcriber\\meetily-repo\\frontend\\src-tauri\\binaries\\nemo-speech-x86_64-pc-windows-msvc.exe").to_path_buf(),
-        // No diretório binaries do Meetily (após empacotamento)
-        std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|dir| dir.join("binaries").join("nemo-speech-x86_64-pc-windows-msvc.exe")))
-            .unwrap_or_default(),
-        std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|dir| dir.join("binaries").join("nemo-speech.exe")))
-            .unwrap_or_default(),
-    ];
+    let bin_path = resolve_nemo_speech_binary();
 
-    let bin_path = binary_candidates
-        .iter()
-        .find(|p| p.exists())
-        .map(|p| p.to_string_lossy().to_string())
-        .unwrap_or_else(|| "nemo-speech".to_string());
+    let configured_device = std::env::var("MEETILY_DIARIZATION_DEVICE")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "auto".to_string());
 
-    let temp_dir = std::env::temp_dir();
-    let temp_out = temp_dir.join(format!("diarization_{}.json", uuid::Uuid::new_v4()));
+    let timeout_secs = std::env::var("MEETILY_DIARIZATION_TIMEOUT_SECS")
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|value| *value > 0)
+        .unwrap_or(DEFAULT_TIMEOUT_SECS);
 
-    let output = Command::new(&bin_path)
+    let mut devices = vec![configured_device.clone()];
+    if !configured_device.eq_ignore_ascii_case("cpu") {
+        devices.push("cpu".to_string());
+    }
+
+    log::info!(
+        "Diarization: binary='{}', device='{}', timeout={}s",
+        bin_path.display(),
+        configured_device,
+        timeout_secs
+    );
+
+    let mut last_error: Option<anyhow::Error> = None;
+    for (index, device) in devices.iter().enumerate() {
+        if index > 0 {
+            log::warn!(
+                "Diarization failed on device '{}'; retrying once on CPU",
+                configured_device
+            );
+        }
+
+        match run_diarization_with_device(&bin_path, wav_path, device, timeout_secs).await {
+            Ok(turns) => return Ok(turns),
+            Err(error) => last_error = Some(error),
+        }
+    }
+
+    Err(last_error.unwrap_or_else(|| anyhow!("Falha desconhecida na diarização")))
+}
+
+async fn run_diarization_with_device(
+    bin_path: &Path,
+    wav_path: &Path,
+    device: &str,
+    timeout_secs: u64,
+) -> Result<Vec<SpeakerTurn>> {
+    let temp_out = std::env::temp_dir().join(format!("diarization_{}.json", uuid::Uuid::new_v4()));
+
+    let mut command = Command::new(bin_path);
+    command
         .arg("diarize")
         .arg(wav_path)
         .arg("--device")
-        .arg("cuda")
+        .arg(device)
         .arg("--format")
         .arg("json")
         .arg("-o")
         .arg(&temp_out)
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        // Garante que o processo não fique órfão quando o timeout cancela a espera.
+        .kill_on_drop(true);
+
+    // O binário resolve o model-index relativo à instalação; em bundle, apontamos
+    // explicitamente para o recurso embutido.
+    if let Some(model_index) = resolve_model_index() {
+        command.env("NEMO_SPEECH_MODEL_INDEX", &model_index);
+    }
+
+    let child = command
+        .spawn()
+        .with_context(|| format!("Falha ao invocar '{}'", bin_path.display()))?;
+
+    let output = match tokio::time::timeout(Duration::from_secs(timeout_secs), child.wait_with_output())
         .await
-        .context(format!("Falha ao invocar binário nemo-speech em '{}'", bin_path))?;
+    {
+        Ok(result) => result.context("Falha ao aguardar o processo nemo-speech")?,
+        Err(_) => {
+            let _ = tokio::fs::remove_file(&temp_out).await;
+            return Err(anyhow!(
+                "Diarização excedeu o tempo limite de {}s (device '{}')",
+                timeout_secs,
+                device
+            ));
+        }
+    };
 
     if !output.status.success() {
-        let _ = tokio::fs::remove_file(&temp_out).await;
         let stderr = String::from_utf8_lossy(&output.stderr);
+        let _ = tokio::fs::remove_file(&temp_out).await;
         return Err(anyhow!(
-            "nemo-speech falhou com código {:?}: {}",
+            "nemo-speech falhou (código {:?}, device '{}'): {}",
             output.status.code(),
-            stderr
+            device,
+            stderr.trim()
         ));
     }
 
-    let json_content = tokio::fs::read_to_string(&temp_out)
-        .await
-        .context("Falha ao ler arquivo de saída da diarização")?;
+    // Alguns builds do CLI imprimem em stdout mesmo com `-o`; aceita os dois formatos.
+    let json_content = match tokio::fs::read_to_string(&temp_out).await {
+        Ok(content) => content,
+        Err(_) => String::from_utf8_lossy(&output.stdout).to_string(),
+    };
     let _ = tokio::fs::remove_file(&temp_out).await;
+
+    if json_content.trim().is_empty() {
+        return Err(anyhow!(
+            "nemo-speech não produziu saída JSON (device '{}')",
+            device
+        ));
+    }
 
     parse_nemo_speech_json(&json_content)
 }
@@ -117,7 +306,7 @@ mod tests {
     fn test_parse_nemo_speech_sample_fixture() {
         let sample = include_str!("../../tests/fixtures/nemo_speech_sample.json");
         let turns = parse_nemo_speech_json(sample).expect("Deve fazer o parse da fixture com sucesso");
-        
+
         assert_eq!(turns.len(), 20);
         assert_eq!(turns[0].speaker, "speaker_1");
         assert_eq!(turns[0].start, 0.211);
@@ -128,5 +317,13 @@ mod tests {
             assert!(t.start < t.end, "start deve ser menor que end: {:?}", t);
             assert!(t.speaker.starts_with("speaker_"));
         }
+    }
+
+    #[test]
+    fn test_binary_names_incluem_sufixo_e_nome_simples() {
+        let names = binary_names();
+        assert!(names.len() >= 2);
+        assert!(names.iter().any(|name| name.contains(target_triple())));
+        assert!(names.iter().any(|name| name.starts_with("nemo-speech")));
     }
 }
