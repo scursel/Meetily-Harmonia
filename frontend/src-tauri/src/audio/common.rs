@@ -46,27 +46,62 @@ pub(crate) async fn unload_engine_after_batch(use_parakeet: bool) {
     }
 }
 
-/// Create transcript segments from transcription results.
-/// Each tuple is (text, start_ms, end_ms) from VAD timestamps.
-pub(crate) fn create_transcript_segments(transcripts: &[(String, f64, f64)]) -> Vec<TranscriptSegment> {
-    transcripts
+/// One ASR piece ready to become a [`TranscriptSegment`].
+#[derive(Debug, Clone)]
+pub(crate) struct PieceTranscript {
+    pub text: String,
+    pub start_ms: f64,
+    pub end_ms: f64,
+    pub speaker: Option<String>,
+    pub words: Option<Vec<crate::audio::word_timing::WordTiming>>,
+}
+
+/// Create transcript segments from batch transcription pieces.
+pub(crate) fn create_transcript_segments(pieces: &[PieceTranscript]) -> Vec<TranscriptSegment> {
+    pieces
         .iter()
-        .map(|(text, start_ms, end_ms)| {
-            let start_seconds = start_ms / 1000.0;
-            let end_seconds = end_ms / 1000.0;
+        .map(|piece| {
+            let start_seconds = piece.start_ms / 1000.0;
+            let end_seconds = piece.end_ms / 1000.0;
             let duration = end_seconds - start_seconds;
 
             TranscriptSegment {
                 id: format!("transcript-{}", Uuid::new_v4()),
-                text: text.trim().to_string(),
+                text: piece.text.trim().to_string(),
                 timestamp: chrono::Utc::now().to_rfc3339(),
                 audio_start_time: Some(start_seconds),
                 audio_end_time: Some(end_seconds),
                 duration: Some(duration),
-                speaker: None,
+                speaker: piece.speaker.clone(),
+                words: piece.words.clone(),
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod piece_transcript_tests {
+    use super::*;
+    use crate::audio::word_timing::WordTiming;
+
+    #[test]
+    fn piece_transcript_keeps_speaker_when_words_present() {
+        let pieces = [PieceTranscript {
+            text: "olá".into(),
+            start_ms: 0.0,
+            end_ms: 1000.0,
+            speaker: Some("speaker_1".into()),
+            words: Some(vec![WordTiming {
+                word: "olá".into(),
+                start: 0.0,
+                end: 0.08,
+            }]),
+        }];
+        let segments = create_transcript_segments(&pieces);
+        assert_eq!(segments.len(), 1);
+        assert_eq!(segments[0].speaker.as_deref(), Some("speaker_1"));
+        assert_eq!(segments[0].words.as_ref().map(|w| w.len()), Some(1));
+    }
 }
 
 /// Write transcripts.json to a meeting folder (atomic write with temp file)
@@ -86,6 +121,8 @@ pub(crate) fn write_transcripts_json(folder: &Path, segments: &[TranscriptSegmen
                 "audio_start_time": s.audio_start_time,
                 "audio_end_time": s.audio_end_time,
                 "duration": s.duration,
+                "speaker": s.speaker,
+                "words": s.words,
                 "sequence_id": i
             })
         }).collect::<Vec<_>>()

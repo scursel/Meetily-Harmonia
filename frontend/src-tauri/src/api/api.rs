@@ -139,6 +139,22 @@ pub struct MeetingTranscript {
     pub duration: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub speaker: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<Vec<crate::audio::word_timing::WordTiming>>,
+}
+
+/// Deserialize optional words JSON text from SQLite into API word timings.
+pub fn parse_words_json(raw: &Option<String>) -> Option<Vec<crate::audio::word_timing::WordTiming>> {
+    raw.as_ref().and_then(|s| serde_json::from_str(s).ok())
+}
+
+/// Serialize API word timings for SQLite `words TEXT`.
+pub fn serialize_words_json(
+    words: &Option<Vec<crate::audio::word_timing::WordTiming>>,
+) -> Option<String> {
+    words
+        .as_ref()
+        .and_then(|w| serde_json::to_string(w).ok())
 }
 
 /// Meeting metadata without transcripts (for pagination)
@@ -192,6 +208,9 @@ pub struct TranscriptSegment {
     pub duration: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub speaker: Option<String>,
+    /// Optional Parakeet word timings (JSON/API). Missing in live save payloads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<Vec<crate::audio::word_timing::WordTiming>>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -883,6 +902,7 @@ pub async fn api_get_meeting_transcripts<R: Runtime>(
                     audio_end_time: t.audio_end_time,
                     duration: t.duration,
                     speaker: t.speaker,
+                    words: parse_words_json(&t.words),
                 })
                 .collect::<Vec<_>>();
 

@@ -4,6 +4,7 @@ pub mod decoder;
 pub mod encode;
 pub mod ffmpeg;
 pub mod vad;
+pub mod word_timing;
 
 // Modularized device management
 pub mod devices;
@@ -24,7 +25,6 @@ pub mod recording_commands;
 pub mod recording_preferences;
 pub mod recording_saver;
 pub mod incremental_saver;  // NEW: Incremental audio saving with checkpoints
-pub mod level_monitor;
 pub mod simple_level_monitor;
 pub mod buffer_pool;
 pub mod post_processor;
@@ -92,7 +92,7 @@ pub use recording_preferences::{
     RecordingPreferences, get_default_recordings_folder
 };
 pub use recording_saver::RecordingSaver;
-pub use level_monitor::{AudioLevelMonitor, AudioLevelData, AudioLevelUpdate};
+pub use simple_level_monitor::{AudioLevelData, AudioLevelUpdate};
 pub use buffer_pool::{AudioBufferPool, PooledBuffer};
 pub use post_processor::{PostProcessor, PostProcessRequest, PostProcessResponse};
 pub use hardware_detector::{HardwareProfile, AdaptiveWhisperConfig, PerformanceTier, GpuType};

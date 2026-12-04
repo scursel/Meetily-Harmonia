@@ -4,6 +4,12 @@ export interface Message {
   timestamp: string;
 }
 
+export interface WordTiming {
+  word: string;
+  start: number;
+  end: number;
+}
+
 export interface Transcript {
   id: string;
   text: string;
@@ -17,6 +23,8 @@ export interface Transcript {
   audio_end_time?: number;   // Seconds from recording start (e.g., 128.6)
   duration?: number;          // Segment duration in seconds (e.g., 3.3)
   speaker?: string;          // Speaker label from diarization (e.g., "speaker_1")
+  /** Optional Parakeet word timings from the API payload (not shown in virtualized rows in v1). */
+  words?: WordTiming[];
 }
 
 export interface TranscriptUpdate {
@@ -144,4 +152,15 @@ export interface TranscriptSegmentData {
   text: string;
   confidence?: number;
   speaker?: string;
+}
+
+// Speaker names mapping: "speaker_1" -> "João Silva"
+export interface SpeakerNamesMapping {
+  [key: string]: string; // speaker_X -> custom_name
+}
+
+// Export options for transcript export
+export interface TranscriptExportOptions {
+  includeSummary?: boolean;
+  format?: 'markdown' | 'text';
 }

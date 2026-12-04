@@ -18,7 +18,10 @@ use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
 use super::audio_processing::create_meeting_folder;
-use super::common::{create_transcript_segments, split_segment_at_silence, write_transcripts_json};
+use super::common::{
+    create_transcript_segments, split_segment_at_silence, write_transcripts_json, PieceTranscript,
+};
+use super::word_timing::words_from_parakeet;
 use super::constants::AUDIO_EXTENSIONS;
 use super::recording_preferences::get_default_recordings_folder;
 
@@ -512,6 +515,65 @@ async fn run_import<R: Runtime>(
         return Err(anyhow!("Import cancelled"));
     }
 
+    // Diarização roda ANTES da transcrição: os turnos de fala definem onde cortar
+    // os segmentos de VAD, para que cada pedaço transcrito tenha um único falante.
+    // Rodar depois (como antes) rotulava o segmento inteiro de ~25s com um só falante,
+    // misturando falas de pessoas diferentes.
+    emit_progress(&app, "diarizing", 29, "Identificando interlocutores (Nemotron-3 Diarization)...");
+
+    let speaker_turns: Vec<crate::diarization::SpeakerTurn> = if total_segments > 0 {
+        // O WAV 16 kHz é removido ao fim da diarização. Falha ao gravá-lo é não fatal:
+        // a importação continua sem identificação de falantes.
+        let wav_16k_path = meeting_folder.join("audio_16k.wav");
+        let samples_for_wav = Arc::clone(&audio_samples);
+        let wav_path_for_task = wav_16k_path.clone();
+        let wav_ready = match tokio::task::spawn_blocking(move || {
+            crate::diarization::save_wav_16k_mono(&samples_for_wav, &wav_path_for_task)
+        })
+        .await
+        {
+            Ok(Ok(())) => {
+                info!("Saved 16kHz mono WAV for diarization: {}", wav_16k_path.display());
+                true
+            }
+            Ok(Err(e)) => {
+                warn!("Failed to write 16kHz WAV for diarization: {}. Continuing without speaker tags.", e);
+                false
+            }
+            Err(e) => {
+                warn!("WAV saver task failed: {}. Continuing without speaker tags.", e);
+                false
+            }
+        };
+
+        let turns = if wav_ready {
+            match crate::diarization::run_diarization(&wav_16k_path).await {
+                Ok(turns) => {
+                    info!("Diarization completed with {} turns", turns.len());
+                    turns
+                }
+                Err(e) => {
+                    warn!("Diarization skipped/failed: {}. Transcripts will continue without speaker tags.", e);
+                    Vec::new()
+                }
+            }
+        } else {
+            Vec::new()
+        };
+
+        if wav_ready {
+            crate::diarization::remove_temp_wav(&wav_16k_path);
+        }
+        turns
+    } else {
+        Vec::new()
+    };
+
+    if IMPORT_CANCELLED.load(Ordering::SeqCst) {
+        let _ = std::fs::remove_dir_all(&meeting_folder);
+        return Err(anyhow!("Import cancelled"));
+    }
+
     emit_progress(&app, "transcribing", 30, "Loading transcription engine...");
 
     // Initialize the appropriate engine
@@ -521,6 +583,7 @@ async fn run_import<R: Runtime>(
         None
     };
     let parakeet_engine = if use_parakeet && total_segments > 0 {
+        crate::parakeet_engine::parakeet_engine::clear_parakeet_auto_language();
         Some(get_or_init_parakeet(&app, model.as_deref()).await?)
     } else {
         None
@@ -531,20 +594,73 @@ async fn run_import<R: Runtime>(
     // for the lowest-energy window near the target split point and cut there.
     const MAX_SEGMENT_SAMPLES: usize = 25 * 16000; // 25 seconds at 16kHz
 
-    let mut processable_segments: Vec<crate::audio::vad::SpeechSegment> = Vec::new();
+    // Cada pedaço carrega o falante dominante (quando a diarização rodou).
+    let mut processable_segments: Vec<(crate::audio::vad::SpeechSegment, Option<String>)> = Vec::new();
     for segment in &speech_segments {
-        if segment.samples.len() > MAX_SEGMENT_SAMPLES {
-            debug!(
-                "Splitting large segment ({:.0}ms, {} samples) at silence boundaries",
-                segment.end_timestamp_ms - segment.start_timestamp_ms,
-                segment.samples.len()
-            );
+        let speaker_pieces = crate::diarization::split_by_speaker_turns(
+            segment.start_timestamp_ms,
+            segment.end_timestamp_ms,
+            &speaker_turns,
+        );
 
-            let sub_segments = split_segment_at_silence(segment, MAX_SEGMENT_SAMPLES);
-            debug!("Split into {} sub-segments", sub_segments.len());
-            processable_segments.extend(sub_segments);
+        // (sub-segmento de VAD, falante) — sem diarização, um pedaço único sem rótulo
+        let pieces: Vec<(crate::audio::vad::SpeechSegment, Option<String>)> = if speaker_pieces.is_empty() {
+            vec![(segment.clone(), None)]
         } else {
-            processable_segments.push(segment.clone());
+            let ms_per_sample = (segment.end_timestamp_ms - segment.start_timestamp_ms)
+                / segment.samples.len() as f64;
+            speaker_pieces
+                .into_iter()
+                .filter_map(|(piece_start_ms, piece_end_ms, speaker)| {
+                    let start_idx = ((piece_start_ms - segment.start_timestamp_ms) / ms_per_sample)
+                        .round()
+                        .max(0.0) as usize;
+                    let end_idx = ((piece_end_ms - segment.start_timestamp_ms) / ms_per_sample)
+                        .round()
+                        .min(segment.samples.len() as f64) as usize;
+                    if end_idx <= start_idx {
+                        return None;
+                    }
+                    Some((
+                        crate::audio::vad::SpeechSegment {
+                            samples: segment.samples[start_idx..end_idx].to_vec(),
+                            start_timestamp_ms: piece_start_ms,
+                            end_timestamp_ms: piece_end_ms,
+                            confidence: segment.confidence,
+                        },
+                        Some(speaker),
+                    ))
+                })
+                .collect()
+        };
+
+        for (piece, speaker) in pieces {
+            if piece.samples.len() > MAX_SEGMENT_SAMPLES {
+                debug!(
+                    "Splitting large segment ({:.0}ms, {} samples) at silence boundaries",
+                    piece.end_timestamp_ms - piece.start_timestamp_ms,
+                    piece.samples.len()
+                );
+
+                let sub_segments = split_segment_at_silence(&piece, MAX_SEGMENT_SAMPLES);
+                debug!("Split into {} sub-segments", sub_segments.len());
+                processable_segments.extend(sub_segments.into_iter().map(|s| (s, speaker.clone())));
+            } else {
+                processable_segments.push((piece, speaker));
+            }
+        }
+    }
+
+    // Boundary-capped fill only on final ASR pieces that are still unlabeled.
+    // Must run after silence-split so each piece uses its own times (not the parent window).
+    for (piece, speaker) in processable_segments.iter_mut() {
+        if speaker.is_none() {
+            *speaker = crate::diarization::fill_speaker_by_boundary(
+                piece.start_timestamp_ms / 1000.0,
+                piece.end_timestamp_ms / 1000.0,
+                &speaker_turns,
+                crate::diarization::MAX_FILL_GAP_SECS,
+            );
         }
     }
 
@@ -552,10 +668,10 @@ async fn run_import<R: Runtime>(
     info!("Processing {} segments (after splitting)", processable_count);
 
     // Process each speech segment
-    let mut all_transcripts: Vec<(String, f64, f64)> = Vec::new();
+    let mut all_transcripts: Vec<PieceTranscript> = Vec::new();
     let mut total_confidence = 0.0f32;
 
-    for (i, segment) in processable_segments.iter().enumerate() {
+    for (i, (segment, speaker)) in processable_segments.iter().enumerate() {
         if IMPORT_CANCELLED.load(Ordering::SeqCst) {
             let _ = std::fs::remove_dir_all(&meeting_folder);
             return Err(anyhow!("Import cancelled"));
@@ -585,21 +701,27 @@ async fn run_import<R: Runtime>(
             continue;
         }
 
-        // Transcribe
-        let (text, conf) = if use_parakeet {
+        // Transcribe — Parakeet keeps token timings; whisper stays text-only.
+        let (text, conf, words) = if use_parakeet {
             let engine = parakeet_engine.as_ref().unwrap();
-            let text = engine
-                .transcribe_audio(segment.samples.clone())
+            let timed = engine
+                .transcribe_audio_timestamped(segment.samples.clone(), language.clone())
                 .await
                 .map_err(|e| anyhow!("Parakeet transcription failed on segment {}: {}", i, e))?;
-            (text, 0.9f32)
+            let chunk_start = segment.start_timestamp_ms / 1000.0;
+            let words = words_from_parakeet(&timed, chunk_start);
+            (
+                timed.text,
+                0.9f32,
+                if words.is_empty() { None } else { Some(words) },
+            )
         } else {
             let engine = whisper_engine.as_ref().unwrap();
             let (text, conf, _) = engine
                 .transcribe_audio_with_confidence(segment.samples.clone(), language.clone())
                 .await
                 .map_err(|e| anyhow!("Whisper transcription failed on segment {}: {}", i, e))?;
-            (text, conf)
+            (text, conf, None)
         };
 
         let trimmed = text.trim();
@@ -609,7 +731,13 @@ async fn run_import<R: Runtime>(
                 i + 1, processable_count, segment_duration_sec, conf,
                 if trimmed.len() > 80 { let mut end = 80; while !trimmed.is_char_boundary(end) { end -= 1; } &trimmed[..end] } else { trimmed }
             );
-            all_transcripts.push((text, segment.start_timestamp_ms, segment.end_timestamp_ms));
+            all_transcripts.push(PieceTranscript {
+                text,
+                start_ms: segment.start_timestamp_ms,
+                end_ms: segment.end_timestamp_ms,
+                speaker: speaker.clone(),
+                words,
+            });
             total_confidence += conf;
         } else {
             debug!("Segment {}/{}: {:.1}s — empty transcription", i + 1, processable_count, segment_duration_sec);
@@ -634,49 +762,12 @@ async fn run_import<R: Runtime>(
         return Err(anyhow!("Import cancelled"));
     }
 
-    emit_progress(&app, "diarizing", 82, "Identificando interlocutores (Nemotron-3 Diarization)...");
+    // Create transcript segments (falante já veio do split por turnos na diarização)
+    let segments = create_transcript_segments(&all_transcripts);
 
-    // Create transcript segments
-    let mut segments = create_transcript_segments(&all_transcripts);
-
-    // O WAV 16 kHz só é gerado quando a diarização realmente vai rodar e é removido no fim.
-    // Uma falha ao gravá-lo é não fatal: a importação continua sem identificação de falantes.
-    let wav_16k_path = meeting_folder.join("audio_16k.wav");
-    let samples_for_wav = Arc::clone(&audio_samples);
-    let wav_path_for_task = wav_16k_path.clone();
-    let wav_ready = match tokio::task::spawn_blocking(move || {
-        crate::diarization::save_wav_16k_mono(&samples_for_wav, &wav_path_for_task)
-    })
-    .await
-    {
-        Ok(Ok(())) => {
-            info!("Saved 16kHz mono WAV for diarization: {}", wav_16k_path.display());
-            true
-        }
-        Ok(Err(e)) => {
-            warn!("Failed to write 16kHz WAV for diarization: {}. Continuing without speaker tags.", e);
-            false
-        }
-        Err(e) => {
-            warn!("WAV saver task failed: {}. Continuing without speaker tags.", e);
-            false
-        }
-    };
-
-    if wav_ready {
-        // Diarize audio with Nemotron-3 Diarization via NeMo-Speech
-        match crate::diarization::run_diarization(&wav_16k_path).await {
-            Ok(turns) => {
-                info!("Diarization completed with {} turns", turns.len());
-                crate::diarization::apply_speakers(&mut segments, &turns);
-            }
-            Err(e) => {
-                warn!("Diarization skipped/failed: {}. Transcripts will continue without speaker tags.", e);
-            }
-        }
-
-        crate::diarization::remove_temp_wav(&wav_16k_path);
-    }
+    // Libera a VRAM do motor de transcrição após o lote (a diarização, quando existe,
+    // já rodou antes — este passo só evita segurar o modelo em memória).
+    super::common::unload_engine_after_batch(use_parakeet).await;
 
     emit_progress(&app, "saving", 88, "Creating meeting...");
 
@@ -766,9 +857,10 @@ async fn create_meeting_with_transcripts(
 
     // Insert transcripts
     for segment in segments {
+        let words_json = crate::api::serialize_words_json(&segment.words);
         sqlx::query(
-            "INSERT INTO transcripts (id, meeting_id, transcript, timestamp, audio_start_time, audio_end_time, duration, speaker)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO transcripts (id, meeting_id, transcript, timestamp, audio_start_time, audio_end_time, duration, speaker, words)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&segment.id)
         .bind(&meeting_id)
@@ -778,6 +870,7 @@ async fn create_meeting_with_transcripts(
         .bind(segment.audio_end_time)
         .bind(segment.duration)
         .bind(&segment.speaker)
+        .bind(&words_json)
         .execute(&mut *tx)
         .await
         .map_err(|e| anyhow!("Failed to insert transcript: {}", e))?;
@@ -1067,14 +1160,20 @@ mod tests {
 
     #[test]
     fn test_create_transcript_segments_empty() {
-        let transcripts: Vec<(String, f64, f64)> = vec![];
+        let transcripts: Vec<PieceTranscript> = vec![];
         let segments = create_transcript_segments(&transcripts);
         assert!(segments.is_empty());
     }
 
     #[test]
     fn test_create_transcript_segments_single() {
-        let transcripts = vec![("Hello world".to_string(), 0.0, 1500.0)];
+        let transcripts = vec![PieceTranscript {
+            text: "Hello world".to_string(),
+            start_ms: 0.0,
+            end_ms: 1500.0,
+            speaker: None,
+            words: None,
+        }];
         let segments = create_transcript_segments(&transcripts);
 
         assert_eq!(segments.len(), 1);
@@ -1221,6 +1320,8 @@ mod tests {
 
     #[test]
     fn test_write_transcripts_json() {
+        use crate::audio::word_timing::WordTiming;
+
         let dir = tempfile::tempdir().unwrap();
         let segments = vec![
             TranscriptSegment {
@@ -1231,6 +1332,18 @@ mod tests {
                 audio_end_time: Some(1.5),
                 duration: Some(1.5),
                 speaker: None,
+                words: Some(vec![
+                    WordTiming {
+                        word: "Hello".into(),
+                        start: 0.0,
+                        end: 0.5,
+                    },
+                    WordTiming {
+                        word: "world".into(),
+                        start: 0.5,
+                        end: 1.5,
+                    },
+                ]),
             },
             TranscriptSegment {
                 id: "t-2".to_string(),
@@ -1240,6 +1353,7 @@ mod tests {
                 audio_end_time: Some(3.5),
                 duration: Some(1.5),
                 speaker: None,
+                words: None,
             },
         ];
 
@@ -1258,6 +1372,9 @@ mod tests {
         assert_eq!(parsed["segments"][1]["text"], "Second segment");
         assert_eq!(parsed["segments"][0]["sequence_id"], 0);
         assert_eq!(parsed["segments"][1]["sequence_id"], 1);
+        assert_eq!(parsed["segments"][0]["words"][0]["word"], "Hello");
+        assert_eq!(parsed["segments"][0]["words"][1]["word"], "world");
+        assert!(parsed["segments"][1]["words"].is_null());
 
         // Verify temp file was cleaned up
         assert!(!dir.path().join(".transcripts.json.tmp").exists());

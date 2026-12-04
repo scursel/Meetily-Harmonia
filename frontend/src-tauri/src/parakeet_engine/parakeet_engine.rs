@@ -1,15 +1,40 @@
-use crate::parakeet_engine::model::ParakeetModel;
+use crate::parakeet_engine::model::{ParakeetModel, TimestampedResult};
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock, Mutex as StdMutex};
 use tokio::fs;
 use tokio::io::{AsyncWriteExt, BufWriter};
 use std::time::{Duration, Instant};
 use tokio::sync::{watch, Mutex, RwLock};
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
+
+use super::model::primary_language_code;
+
+/// Language locked after the first auto-detected chunk of a recording.
+/// A specific language in the settings bypasses this.
+static AUTO_LANGUAGE: LazyLock<StdMutex<Option<String>>> = LazyLock::new(|| StdMutex::new(None));
+
+pub fn clear_parakeet_auto_language() {
+    if let Ok(mut language) = AUTO_LANGUAGE.lock() {
+        *language = None;
+    }
+}
+
+fn pinned_parakeet_language() -> Option<String> {
+    AUTO_LANGUAGE.lock().ok().and_then(|language| language.clone())
+}
+
+fn pin_parakeet_language(language: String) {
+    if let Ok(mut slot) = AUTO_LANGUAGE.lock() {
+        if slot.is_none() {
+            log::info!("Parakeet locked auto language to '{}'", language);
+            *slot = Some(language);
+        }
+    }
+}
 
 /// Quantization type for Parakeet models
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -539,28 +564,65 @@ impl ParakeetEngine {
         self.current_model.read().await.is_some()
     }
 
-    /// Transcribe audio samples using the loaded Parakeet model
-    pub async fn transcribe_audio(&self, audio_data: Vec<f32>) -> Result<String> {
+    /// Shared language pinning + model forward for live and batch paths.
+    async fn transcribe_with_language(
+        &self,
+        audio_data: Vec<f32>,
+        language: Option<String>,
+    ) -> Result<TimestampedResult> {
         let mut model_guard = self.current_model.write().await;
         let model = model_guard
             .as_mut()
             .ok_or_else(|| anyhow!("No Parakeet model loaded. Please load a model first."))?;
 
+        let explicit = language
+            .as_deref()
+            .and_then(primary_language_code);
+        let forced = if explicit.is_some() {
+            explicit.clone()
+        } else {
+            pinned_parakeet_language()
+        };
+
         let duration_seconds = audio_data.len() as f64 / 16000.0; // Assuming 16kHz
         log::debug!(
-            "Parakeet transcribing {} samples ({:.1}s duration)",
+            "Parakeet transcribing {} samples ({:.1}s, language: {:?})",
             audio_data.len(),
-            duration_seconds
+            duration_seconds,
+            forced
         );
 
-        // Transcribe using Parakeet model
         let result = model
-            .transcribe_samples(audio_data)
+            .transcribe_samples(audio_data, forced.as_deref())
             .map_err(|e| anyhow!("Parakeet transcription failed: {}", e))?;
 
-        log::debug!("Parakeet transcription result: '{}'", result.text);
+        if explicit.is_none() {
+            if let Some(detected) = result.detected_language.clone() {
+                pin_parakeet_language(detected);
+            }
+        }
 
-        Ok(result.text)
+        log::debug!("Parakeet transcription result: '{}'", result.text);
+        Ok(result)
+    }
+
+    /// Transcribe audio samples using the loaded Parakeet model.
+    /// `language` is the app preference (`pt`, `en`, `auto`, ...).
+    pub async fn transcribe_audio(
+        &self,
+        audio_data: Vec<f32>,
+        language: Option<String>,
+    ) -> Result<String> {
+        Ok(self.transcribe_with_language(audio_data, language).await?.text)
+    }
+
+    /// Batch path: full [`TimestampedResult`] including token frame times.
+    pub async fn transcribe_audio_timestamped(
+        &self,
+        audio_data: Vec<f32>,
+        language: Option<String>,
+    ) -> Result<TimestampedResult> {
+        self.transcribe_with_language(audio_data, language).await
     }
 
     /// Get the models directory path

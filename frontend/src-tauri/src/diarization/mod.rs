@@ -1,7 +1,7 @@
 pub mod alignment;
 pub mod nemo_speech;
 
-pub use alignment::{assign_speaker, SpeakerTurn};
+pub use alignment::{assign_speaker, fill_speaker_by_boundary, SpeakerTurn, MAX_FILL_GAP_SECS};
 pub use nemo_speech::{parse_nemo_speech_json, run_diarization};
 
 use crate::api::TranscriptSegment;
@@ -92,6 +92,79 @@ pub fn apply_speakers(segments: &mut [TranscriptSegment], turns: &[SpeakerTurn])
     }
 }
 
+/// Duração mínima de um pedaço gerado pelo split por turnos (evita fragmentos
+/// minúsculos que a transcrição descartaria de qualquer forma).
+const MIN_TURN_SPLIT_MS: f64 = 300.0;
+
+/// Divide o intervalo [start_ms, end_ms] nas fronteiras dos turnos de fala,
+/// retornando sub-intervalos (start_ms, end_ms, speaker) em que cada pedaço tem
+/// um único falante dominante. Pedaços adjacentes do mesmo falante são mesclados.
+///
+/// Sem isso, segmentos de VAD de ~25s contêm falas de várias pessoas e o rótulo
+/// único por segmento mistura os falantes na transcrição.
+pub fn split_by_speaker_turns(
+    start_ms: f64,
+    end_ms: f64,
+    turns: &[SpeakerTurn],
+) -> Vec<(f64, f64, String)> {
+    if end_ms <= start_ms || turns.is_empty() {
+        return Vec::new();
+    }
+
+    let start_s = start_ms / 1000.0;
+    let end_s = end_ms / 1000.0;
+
+    // Candidatos a corte: início/fim dos turnos que caem estritamente dentro do intervalo.
+    let mut boundaries: Vec<f64> = Vec::new();
+    for turn in turns {
+        for &b in &[turn.start, turn.end] {
+            if b > start_s && b < end_s {
+                boundaries.push(b);
+            }
+        }
+    }
+    boundaries.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    boundaries.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+
+    // Greedy: só mantém cortes que deixem ambos os lados com >= MIN_TURN_SPLIT_MS.
+    let min_s = MIN_TURN_SPLIT_MS / 1000.0;
+    let mut cuts: Vec<f64> = Vec::new();
+    let mut last = start_s;
+    for b in boundaries {
+        if b - last >= min_s && end_s - b >= min_s {
+            cuts.push(b);
+            last = b;
+        }
+    }
+
+    let mut points = Vec::with_capacity(cuts.len() + 2);
+    points.push(start_s);
+    points.extend_from_slice(&cuts);
+    points.push(end_s);
+
+    let mut pieces: Vec<(f64, f64, String)> = Vec::new();
+    for w in points.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        if let Some(speaker) = assign_speaker(a, b, turns) {
+            if let Some(last_piece) = pieces.last_mut() {
+                if last_piece.2 == speaker {
+                    last_piece.1 = b;
+                    continue;
+                }
+            }
+            pieces.push((a, b, speaker));
+        } else if let Some(last_piece) = pieces.last_mut() {
+            // Sem sobreposição (trecho de silêncio entre turnos): estende o pedaço anterior.
+            last_piece.1 = b;
+        }
+    }
+
+    pieces
+        .into_iter()
+        .map(|(a, b, speaker)| (a * 1000.0, b * 1000.0, speaker))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,6 +180,7 @@ mod tests {
                 audio_end_time: Some(4.0),
                 duration: Some(3.0),
                 speaker: None,
+                words: None,
             },
             TranscriptSegment {
                 id: "2".into(),
@@ -116,6 +190,7 @@ mod tests {
                 audio_end_time: Some(8.0),
                 duration: Some(3.0),
                 speaker: None,
+                words: None,
             },
         ];
 
@@ -136,6 +211,52 @@ mod tests {
 
         assert_eq!(segments[0].speaker, Some("speaker_1".into()));
         assert_eq!(segments[1].speaker, Some("speaker_2".into()));
+    }
+
+    #[test]
+    fn test_split_by_speaker_turns_splits_at_boundaries() {
+        let turns = vec![
+            SpeakerTurn { speaker: "speaker_1".into(), start: 0.0, end: 5.0 },
+            SpeakerTurn { speaker: "speaker_2".into(), start: 5.0, end: 10.0 },
+        ];
+        let pieces = split_by_speaker_turns(0.0, 10_000.0, &turns);
+        assert_eq!(pieces.len(), 2);
+        assert_eq!(pieces[0], (0.0, 5_000.0, "speaker_1".to_string()));
+        assert_eq!(pieces[1], (5_000.0, 10_000.0, "speaker_2".to_string()));
+    }
+
+    #[test]
+    fn test_split_by_speaker_turns_merges_adjacent_same_speaker() {
+        let turns = vec![
+            SpeakerTurn { speaker: "speaker_1".into(), start: 0.0, end: 3.0 },
+            SpeakerTurn { speaker: "speaker_2".into(), start: 3.0, end: 4.0 },
+            SpeakerTurn { speaker: "speaker_1".into(), start: 4.0, end: 10.0 },
+        ];
+        let pieces = split_by_speaker_turns(0.0, 10_000.0, &turns);
+        assert_eq!(pieces.len(), 3);
+        assert_eq!(pieces[0].2, "speaker_1");
+        assert_eq!(pieces[1], (3_000.0, 4_000.0, "speaker_2".to_string()));
+        assert_eq!(pieces[2], (4_000.0, 10_000.0, "speaker_1".to_string()));
+    }
+
+    #[test]
+    fn test_split_by_speaker_turns_skips_tiny_pieces() {
+        // Um turno de 100ms no meio não deve gerar fragmento (abaixo do mínimo de 300ms)
+        let turns = vec![
+            SpeakerTurn { speaker: "speaker_1".into(), start: 0.0, end: 5.0 },
+            SpeakerTurn { speaker: "speaker_2".into(), start: 5.0, end: 5.1 },
+            SpeakerTurn { speaker: "speaker_1".into(), start: 5.1, end: 10.0 },
+        ];
+        let pieces = split_by_speaker_turns(0.0, 10_000.0, &turns);
+        assert_eq!(pieces.len(), 1);
+        assert_eq!(pieces[0].2, "speaker_1");
+        assert_eq!(pieces[0].0, 0.0);
+        assert_eq!(pieces[0].1, 10_000.0);
+    }
+
+    #[test]
+    fn test_split_by_speaker_turns_empty_turns() {
+        assert!(split_by_speaker_turns(0.0, 10_000.0, &[]).is_empty());
     }
 
     #[test]
