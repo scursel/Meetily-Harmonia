@@ -7,6 +7,8 @@ import { configService, ModelConfig } from '@/services/configService';
 import { invoke } from '@tauri-apps/api/core';
 import Analytics from '@/lib/analytics';
 import { BetaFeatures, BetaFeatureKey, loadBetaFeatures, saveBetaFeatures } from '@/types/betaFeatures';
+import { FeatureFlags, FeatureFlagKey, loadFeatureFlags, saveFeatureFlags } from '@/types/betaFeatures';
+import { loadComputeDevice } from '@/lib/computeDevice';
 
 export interface OllamaModel {
   name: string;
@@ -42,6 +44,10 @@ export interface NotificationSettings {
   };
 }
 
+export interface SpeakerNamesMapping {
+  [key: string]: string; // speaker_X -> custom_name
+}
+
 interface ConfigContextType {
   // Model configuration
   modelConfig: ModelConfig;
@@ -68,6 +74,10 @@ interface ConfigContextType {
   betaFeatures: BetaFeatures;
   toggleBetaFeature: (featureKey: BetaFeatureKey, enabled: boolean) => void;
 
+  // Feature flags
+  featureFlags: FeatureFlags;
+  setFeatureFlag: (key: FeatureFlagKey, enabled: boolean) => void;
+
   // Ollama models
   models: OllamaModel[];
   modelOptions: Record<ModelConfig['provider'], string[]>;
@@ -92,6 +102,10 @@ interface ConfigContextType {
   isLoadingPreferences: boolean;
   loadPreferences: () => Promise<void>;
   updateNotificationSettings: (settings: NotificationSettings) => Promise<void>;
+
+  // Speaker names mapping
+  speakerNamesMapping: SpeakerNamesMapping;
+  updateSpeakerNamesMapping: (mapping: SpeakerNamesMapping | ((prev: SpeakerNamesMapping) => SpeakerNamesMapping)) => void;
 }
 
 const ConfigContext = createContext<ConfigContextType | undefined>(undefined);
@@ -157,6 +171,15 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     return true;
   });
 
+  // Speaker names mapping state (localStorage)
+  const [speakerNamesMapping, setSpeakerNamesMapping] = useState<SpeakerNamesMapping>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('speakerNamesMapping');
+      return saved ? JSON.parse(saved) : {};
+    }
+    return {};
+  });
+
   // Summary configs
   const [isAutoSummary, setisAutoSummary] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
@@ -169,6 +192,11 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   // Beta features state (localStorage)
   const [betaFeatures, setBetaFeatures] = useState<BetaFeatures>(() => {
     return loadBetaFeatures();
+  });
+
+  // Feature flags state (localStorage)
+  const [featureFlags, setFeatureFlags] = useState<FeatureFlags>(() => {
+    return loadFeatureFlags();
   });
 
   // Preference settings state (lazy loaded)
@@ -212,6 +240,21 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       }
     };
     loadTranscriptConfig();
+  }, []);
+
+  // Mirror the stored compute device into Rust on mount so `meetilyComputeDevice`
+  // stays the source of truth even if localStorage changed while the app was closed.
+  useEffect(() => {
+    const storedDevice = loadComputeDevice();
+    if (!storedDevice) return;
+
+    invoke('sync_compute_device', { device: storedDevice })
+      .then(() => {
+        console.log('[ConfigContext] Synced compute device to Rust on startup:', storedDevice);
+      })
+      .catch(err => {
+        console.error('[ConfigContext] Failed to sync compute device on startup:', err);
+      });
   }, []);
 
   // Sync language preference to Rust on mount (fixes startup desync bug)
@@ -387,6 +430,17 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     window.dispatchEvent(new CustomEvent('confidenceIndicatorChanged', { detail: checked }));
   }, []);
 
+  // Update speaker names mapping with localStorage persistence
+  const updateSpeakerNamesMapping = useCallback((mapping: SpeakerNamesMapping | ((prev: SpeakerNamesMapping) => SpeakerNamesMapping)) => {
+    setSpeakerNamesMapping(prev => {
+      const updated = typeof mapping === 'function' ? mapping(prev) : mapping;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('speakerNamesMapping', JSON.stringify(updated));
+      }
+      return updated;
+    });
+  }, []);
+
   const toggleIsAutoSummary = useCallback((checked: boolean) => {
     setisAutoSummary(checked);
     if (typeof window !== 'undefined') {
@@ -406,6 +460,15 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
         enabled: enabled.toString(),
       }).catch(err => console.error('Failed to track beta feature toggle:', err));
 
+      return updated;
+    });
+  }, []);
+
+  // Set feature flag with localStorage persistence
+  const setFeatureFlag = useCallback((key: FeatureFlagKey, enabled: boolean) => {
+    setFeatureFlags(prev => {
+      const updated = { ...prev, [key]: enabled };
+      saveFeatureFlags(updated);
       return updated;
     });
   }, []);
@@ -505,6 +568,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     toggleConfidenceIndicator,
     betaFeatures,
     toggleBetaFeature,
+    featureFlags,
+    setFeatureFlag,
     models,
     modelOptions,
     error,
@@ -513,6 +578,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     isLoadingPreferences,
     loadPreferences,
     updateNotificationSettings,
+    speakerNamesMapping,
+    updateSpeakerNamesMapping,
   }), [
     modelConfig,
     isModelConfigLoading,
@@ -528,6 +595,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     toggleConfidenceIndicator,
     betaFeatures,
     toggleBetaFeature,
+    featureFlags,
+    setFeatureFlag,
     models,
     modelOptions,
     error,
@@ -536,6 +605,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     isLoadingPreferences,
     loadPreferences,
     updateNotificationSettings,
+    speakerNamesMapping,
+    updateSpeakerNamesMapping,
   ]);
 
   return (

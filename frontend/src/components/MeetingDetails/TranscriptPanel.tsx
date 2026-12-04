@@ -5,6 +5,8 @@ import { TranscriptView } from '@/components/TranscriptView';
 import { VirtualizedTranscriptView } from '@/components/VirtualizedTranscriptView';
 import { TranscriptButtonGroup } from './TranscriptButtonGroup';
 import { useMemo } from 'react';
+import { useConfig } from '@/contexts/ConfigContext';
+import { useSpeakerNames } from '@/hooks/useSpeakerNames';
 
 interface TranscriptPanelProps {
   transcripts: Transcript[];
@@ -28,6 +30,10 @@ interface TranscriptPanelProps {
   meetingId?: string;
   meetingFolderPath?: string | null;
   onRefetchTranscripts?: () => Promise<void>;
+  
+  // For Export and Speaker Edit features
+  summary?: any;
+  meetingTitle?: string;
 }
 
 export function TranscriptPanel({
@@ -48,7 +54,12 @@ export function TranscriptPanel({
   meetingId,
   meetingFolderPath,
   onRefetchTranscripts,
+  summary,
+  meetingTitle = '',
 }: TranscriptPanelProps) {
+  // Get speaker name mapping from ConfigContext
+  const { getSpeakerBadge } = useSpeakerNames();
+
   // Convert transcripts to segments if pagination is not used but we want virtualization
   const convertedSegments = useMemo(() => {
     if (usePagination && segments) {
@@ -76,6 +87,9 @@ export function TranscriptPanel({
           meetingId={meetingId}
           meetingFolderPath={meetingFolderPath}
           onRefetchTranscripts={onRefetchTranscripts}
+          transcripts={transcripts}
+          meetingTitle={meetingTitle}
+          summary={summary}
         />
       </div>
 
@@ -95,6 +109,7 @@ export function TranscriptPanel({
           totalCount={totalCount}
           loadedCount={loadedCount}
           onLoadMore={onLoadMore}
+          getSpeakerBadge={getSpeakerBadge}
         />
       </div>
 

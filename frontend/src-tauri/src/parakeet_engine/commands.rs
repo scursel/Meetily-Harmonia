@@ -122,6 +122,44 @@ pub async fn parakeet_load_model<R: Runtime>(
     }
 }
 
+/// Reload the currently loaded Parakeet model so a new execution-provider
+/// selection (DirectML adapter or CPU) takes effect. No-op when nothing is
+/// loaded, so it is safe to call on every settings change.
+pub async fn reload_loaded_model<R: Runtime>(app_handle: &AppHandle<R>) {
+    let engine = {
+        let guard = PARAKEET_ENGINE.lock().unwrap();
+        guard.as_ref().cloned()
+    };
+
+    let Some(engine) = engine else {
+        return;
+    };
+
+    let Some(model_name) = engine.get_current_model().await else {
+        log::info!("Compute device changed but no Parakeet model is loaded");
+        return;
+    };
+
+    log::info!("Reloading Parakeet model '{model_name}' on the new compute device");
+
+    if engine.unload_model().await {
+        if let Err(error) = engine.load_model(&model_name).await {
+            log::error!(
+                "Failed to reload Parakeet model '{model_name}' after compute device change: {error}"
+            );
+            if let Err(emit_error) = app_handle.emit(
+                "parakeet-model-loading-failed",
+                serde_json::json!({
+                    "modelName": model_name,
+                    "error": error.to_string()
+                }),
+            ) {
+                log::error!("Failed to emit parakeet-model-loading-failed event: {}", emit_error);
+            }
+        }
+    }
+}
+
 #[command]
 pub async fn parakeet_get_current_model() -> Result<Option<String>, String> {
     let engine = {
@@ -351,8 +389,9 @@ pub async fn parakeet_transcribe_audio(audio_data: Vec<f32>) -> Result<String, S
     };
 
     if let Some(engine) = engine {
+        let language = crate::get_language_preference_internal();
         engine
-            .transcribe_audio(audio_data)
+            .transcribe_audio(audio_data, language)
             .await
             .map_err(|e| format!("Parakeet transcription failed: {}", e))
     } else {

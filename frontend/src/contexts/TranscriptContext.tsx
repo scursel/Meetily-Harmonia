@@ -7,6 +7,7 @@ import { useRecordingState } from './RecordingStateContext';
 import { transcriptService } from '@/services/transcriptService';
 import { recordingService } from '@/services/recordingService';
 import { indexedDBService } from '@/services/indexedDBService';
+import { readSpeakerNamesMapping, resolveSpeakerDisplayName } from '@/hooks/useSpeakerNames';
 
 interface TranscriptContextType {
   transcripts: Transcript[];
@@ -20,6 +21,9 @@ interface TranscriptContextType {
   clearTranscripts: () => void;
   currentMeetingId: string | null;
   markMeetingAsSaved: () => Promise<void>;
+  
+  // Export functionality
+  exportToMarkdown: (includeSummary?: boolean) => Promise<void>;
 }
 
 const TranscriptContext = createContext<TranscriptContextType | undefined>(undefined);
@@ -509,6 +513,103 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
     }
   }, [currentMeetingId]);
 
+  // Format duration helper
+  function formatDuration(seconds: number): string {
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  }
+
+  // Export transcript to markdown file (frontend implementation)
+  const exportToMarkdown = useCallback(async (includeSummary = false) => {
+    try {
+      if (!meetingTitle || transcripts.length === 0) {
+        toast.error('Nada para exportar');
+        return;
+      }
+
+      console.log('[Export MD] Generating markdown...');
+      
+      // Format timestamps as recording-relative [MM:SS]
+      const formatTime = (seconds: number | undefined): string => {
+        if (seconds === undefined) return '[--:--]';
+        const totalSecs = Math.floor(seconds);
+        const mins = Math.floor(totalSecs / 60);
+        const secs = totalSecs % 60;
+        return `[${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}]`;
+      };
+
+      // Get speaker display names from context state via closure
+      // This will be passed from parent component
+      const date = new Date().toLocaleDateString('pt-BR', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+
+      let md = `# ${meetingTitle}\n\n`;
+      md += `**Data:** ${date}\n\n`;
+      md += `---\n\n`;
+
+      // Group by speaker
+      const groupedBySpeaker: Record<string, Transcript[]> = {};
+      
+      transcripts.forEach(segment => {
+        const speakerId = segment.speaker || 'unknown';
+        if (!groupedBySpeaker[speakerId]) {
+          groupedBySpeaker[speakerId] = [];
+        }
+        groupedBySpeaker[speakerId].push(segment);
+      });
+
+      const speakerNamesMapping = readSpeakerNamesMapping();
+
+      // Generate transcript content
+      for (const [speakerId, segments] of Object.entries(groupedBySpeaker)) {
+        // Get display name (custom name from editor, or fallback "Falante X")
+        const speakerDisplayName = resolveSpeakerDisplayName(speakerId, speakerNamesMapping);
+
+        md += `## ${speakerDisplayName}\n\n`;
+        
+        segments.forEach(segment => {
+          const duration = segment.duration || 
+            (segment.audio_end_time && segment.audio_start_time 
+              ? segment.audio_end_time - segment.audio_start_time 
+              : undefined);
+          
+          const time = duration 
+            ? formatDuration(duration) 
+            : '[Sem duração]';
+
+          md += `- **${time}:** ${segment.text}\n\n`;
+        });
+      }
+
+      // Add summary if requested
+      if (includeSummary && typeof window !== 'undefined') {
+        md += `\n---\n\n`;
+        md += `## Resumo da Reunião\n\n`;
+        md += `_O resumo ainda não está disponível nesta exportação._\n\n`;
+      }
+
+      // Download the file
+      const blob = new Blob([md], { type: 'text/markdown' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${meetingTitle.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_transcricao_${new Date().toISOString().split('T')[0]}.md`;
+      a.click();
+      URL.revokeObjectURL(url);
+      
+      toast.success('Transcrição exportada com sucesso!');
+    } catch (error) {
+      console.error('[Export MD] Error:', error);
+      toast.error('Erro ao exportar transcrição');
+    }
+  }, [transcripts, meetingTitle]);
+
   const value: TranscriptContextType = {
     transcripts,
     transcriptsRef,
@@ -521,6 +622,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
     clearTranscripts,
     currentMeetingId,
     markMeetingAsSaved,
+    exportToMarkdown,
   };
 
   return (

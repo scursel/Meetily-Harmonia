@@ -2,14 +2,17 @@ import { VirtualizedTranscriptView } from '@/components/VirtualizedTranscriptVie
 import { PermissionWarning } from '@/components/PermissionWarning';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
-import { Copy, GlobeIcon } from 'lucide-react';
+import { Copy, GlobeIcon, Users, FileText } from 'lucide-react';
 import { useTranscripts } from '@/contexts/TranscriptContext';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
 import { usePermissionCheck } from '@/hooks/usePermissionCheck';
 import { ModalType } from '@/hooks/useModalState';
 import { useIsLinux } from '@/hooks/usePlatform';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { SpeakerNameEditor } from '@/components/SpeakerNameEditor';
+import { TranscriptExport } from '@/components/TranscriptExport';
+import { useSpeakerNames } from '@/hooks/useSpeakerNames';
 
 /**
  * TranscriptPanel Component
@@ -31,11 +34,48 @@ export function TranscriptPanel({
   showModal
 }: TranscriptPanelProps) {
   // Contexts
-  const { transcripts, transcriptContainerRef, copyTranscript } = useTranscripts();
-  const { transcriptModelConfig } = useConfig();
+  const { transcripts, transcriptContainerRef, copyTranscript, meetingTitle, exportToMarkdown } = useTranscripts();
+  const { transcriptModelConfig, updateSpeakerNamesMapping, featureFlags } = useConfig();
   const { isRecording, isPaused } = useRecordingState();
   const { checkPermissions, isChecking, hasSystemAudio, hasMicrophone } = usePermissionCheck();
   const isLinux = useIsLinux();
+  
+  // Get speaker names from custom hook
+  const { getSpeakerBadge } = useSpeakerNames();
+
+  // Local state for modals
+  const [isSpeakerEditorOpen, setIsSpeakerEditorOpen] = useState(false);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+  
+  // Extract unique speakers from transcripts
+  const detectedSpeakers = useMemo(() => {
+    const speakerSet = new Set<string>();
+    transcripts.forEach(t => {
+      if (t.speaker) {
+        speakerSet.add(t.speaker);
+      }
+    });
+    return Array.from(speakerSet).sort((a, b) => {
+      const numA = parseInt(a.match(/\d+/)?.[0] || '0');
+      const numB = parseInt(b.match(/\d+/)?.[0] || '0');
+      return numA - numB;
+    });
+  }, [transcripts]);
+
+  // Update speaker name mapping when button clicked
+  const handleEditSpeakers = () => {
+    setIsSpeakerEditorOpen(true);
+  };
+
+  // Save updated speaker names
+  const handleSaveSpeakerNames = (mapping: any) => {
+    updateSpeakerNamesMapping(mapping);
+  };
+
+  // Export markdown with summary option
+  const handleExportWithSummary = async (options: { includeSummary: boolean }) => {
+    await exportToMarkdown(options.includeSummary);
+  };
 
   // Convert transcripts to segments for virtualized view
   const segments = useMemo(() =>
@@ -45,6 +85,7 @@ export function TranscriptPanel({
       endTime: t.audio_end_time,
       text: t.text,
       confidence: t.confidence,
+      speaker: t.speaker,
     })),
     [transcripts]
   );
@@ -58,31 +99,63 @@ export function TranscriptPanel({
             <div className="flex justify-center  items-center space-x-2">
               <ButtonGroup>
                 {transcripts?.length > 0 && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={copyTranscript}
-                    title="Copy Transcript"
-                  >
-                    <Copy />
-                    <span className='hidden md:inline'>
-                      Copy
-                    </span>
-                  </Button>
+                  <>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={copyTranscript}
+                      title="Copy Transcript"
+                    >
+                      <Copy />
+                      <span className='hidden md:inline'>
+                        Copy
+                      </span>
+                    </Button>
+                    
+                    {featureFlags.markdownExport && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setIsExportModalOpen(true)}
+                        title="Export as Markdown"
+                        disabled={transcripts.length === 0}
+                      >
+                        <FileText />
+                        <span className='hidden md:inline'>
+                          Export MD
+                        </span>
+                      </Button>
+                    )}
+
+                    {featureFlags.speakerNames && detectedSpeakers.length > 0 && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleEditSpeakers}
+                        title="Edit Speaker Names"
+                      >
+                        <Users />
+                        <span className='hidden md:inline'>
+                          Edit Speakers
+                        </span>
+                      </Button>
+                    )}
+                    
+                    {transcriptModelConfig.provider === "localWhisper" &&
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => showModal('languageSettings')}
+                        title="Language"
+                      >
+                        <GlobeIcon />
+                        <span className='hidden md:inline'>
+                          Language
+                        </span>
+                      </Button>
+                    }
+                  </>
                 )}
-                {transcriptModelConfig.provider === "localWhisper" &&
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => showModal('languageSettings')}
-                    title="Language"
-                  >
-                    <GlobeIcon />
-                    <span className='hidden md:inline'>
-                      Language
-                    </span>
-                  </Button>
-                }
               </ButtonGroup>
             </div>
           </div>
@@ -101,6 +174,21 @@ export function TranscriptPanel({
         </div>
       )}
 
+      {/* Speaker Name Editor Modal */}
+      <SpeakerNameEditor
+        open={isSpeakerEditorOpen}
+        onOpenChange={setIsSpeakerEditorOpen}
+        detectedSpeakers={detectedSpeakers}
+      />
+
+      {/* Transcript Export Modal */}
+      <TranscriptExport
+        open={isExportModalOpen}
+        onOpenChange={setIsExportModalOpen}
+        transcripts={transcripts}
+        meetingTitle={meetingTitle}
+      />
+
       {/* Transcript content */}
       <div className="pb-20">
         <div className="flex justify-center">
@@ -113,6 +201,7 @@ export function TranscriptPanel({
               isStopping={isStopping}
               enableStreaming={isRecording}
               showConfidence={true}
+              getSpeakerBadge={getSpeakerBadge}
             />
           </div>
         </div>

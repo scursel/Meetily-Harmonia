@@ -101,6 +101,30 @@ Whether you're a defense consultant, enterprise executive, legal professional, o
 - **Open Source:** Meetily is open source and free to use.
 - **Flexible AI Provider Support:** Choose from Ollama (local), Claude, Groq, OpenRouter, or use your own OpenAI-compatible endpoint.
 
+## Hardware Acceleration (GPU Setup)
+
+Meetily supports GPU acceleration for faster transcription:
+
+### NVIDIA GPUs (Windows)
+
+For best performance on Windows with NVIDIA RTX 5070/4090/etc.:
+
+1. Ensure NVIDIA drivers are installed
+2. Parakeet automatically detects and prioritizes NVIDIA GPUs over integrated graphics
+3. Optional: Set explicit device preference if needed:
+   ```bash
+   MEETILY_DML_DEVICE=1 npm run tauri dev
+   ```
+
+See [docs/GPU_CONFIG.md](docs/GPU_CONFIG.md) for detailed GPU configuration instructions.
+
+### System Requirements
+
+- **CPU:** AVX2-capable x64 CPU required
+- **RAM:** 8GB minimum, 16GB recommended
+- **GPU:** Optional - NVIDIA RTX series recommended for best performance
+- **Storage:** 5GB free space for models
+
 ## Installation
 
 ### 🪟 **Windows**

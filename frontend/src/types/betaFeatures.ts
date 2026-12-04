@@ -25,8 +25,104 @@ export interface BetaFeatures {
 }
 
 export const DEFAULT_BETA_FEATURES: BetaFeatures = {
-  importAndRetranscribe: true, // Default: enabled
+  importAndRetranscribe: false,
 };
+
+/**
+ * Feature Flags Type System
+ * 
+ * These are general-purpose features that control UI elements and functionality.
+ * Different from BetaFeatures which are for experimental releases.
+ * 
+ * ## Adding a New Feature Flag
+ * 1. Add property to FeatureFlags interface
+ * 2. Add default value in DEFAULT_FEATURE_FLAGS
+ * 3. Load/Save in ConfigContext using loadFeatureFlags() / saveFeatureFlags()
+ * 4. Use in components: featureFlags.yourFlagName
+ * 
+ * ## Toggling a Feature Flag
+ * Call setFeatureFlag('flagName', true/false) from useConfig
+ */
+
+export interface FeatureFlags {
+  /**
+   * Show speaker names in transcript output
+   * Defaults to TRUE - users expect to see who spoke
+   */
+  speakerNames: boolean;
+  
+  /**
+   * Enable Markdown export of transcripts
+   * Defaults to TRUE - Markdown is widely used for documentation
+   */
+  markdownExport: boolean;
+}
+
+export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
+  speakerNames: true,
+  markdownExport: true,
+};
+
+/**
+ * Human-readable flag names for UI display
+ */
+export const FEATURE_FLAG_NAMES: Record<keyof FeatureFlags, string> = {
+  speakerNames: 'Nomes dos falantes',
+  markdownExport: 'Exportar Markdown',
+};
+
+/**
+ * Feature flag descriptions for UI tooltips/help text
+ */
+export const FEATURE_FLAG_DESCRIPTIONS: Record<keyof FeatureFlags, string> = {
+  speakerNames: 'Exibir nomes de falantes nas transcrições em vez de "Speaker 0", "Speaker 1", etc.',
+  markdownExport: 'Permitir exportar transcrições no formato Markdown (.md)',
+};
+
+/**
+ * Type-safe feature key union
+ * This ensures only valid feature keys can be used
+ */
+export type FeatureFlagKey = keyof FeatureFlags;
+
+/**
+ * Load feature flags from localStorage
+ * 
+ * @returns FeatureFlags object with values from localStorage or defaults
+ */
+export function loadFeatureFlags(): FeatureFlags {
+  if (typeof window === 'undefined') {
+    return { ...DEFAULT_FEATURE_FLAGS };
+  }
+
+  try {
+    const saved = localStorage.getItem('meetilyFeatureFlags');
+    if (saved) {
+      const parsed = JSON.parse(saved) as Partial<FeatureFlags>;
+      // Merge with defaults to handle missing keys (graceful degradation)
+      return { ...DEFAULT_FEATURE_FLAGS, ...parsed };
+    }
+  } catch (error) {
+    console.error('[FeatureFlags] Failed to load from localStorage:', error);
+  }
+
+  return { ...DEFAULT_FEATURE_FLAGS };
+}
+
+/**
+ * Save feature flags to localStorage
+ * 
+ * @param flags - FeatureFlags object to save
+ */
+export function saveFeatureFlags(flags: FeatureFlags): void {
+  if (typeof window === 'undefined') return;
+
+  try {
+    localStorage.setItem('meetilyFeatureFlags', JSON.stringify(flags));
+  } catch (error) {
+    console.error('[FeatureFlags] Failed to save to localStorage:', error);
+  }
+}
 
 
 /**

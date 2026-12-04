@@ -1,6 +1,10 @@
 use ndarray::{Array, Array1, Array2, Array3, ArrayD, ArrayViewD, IxDyn};
 use once_cell::sync::Lazy;
-use ort::execution_providers::CPUExecutionProvider;
+use ort::execution_providers::{
+    CPUExecutionProvider, CUDAExecutionProvider, ExecutionProviderDispatch,
+};
+#[cfg(target_os = "windows")]
+use ort::execution_providers::DirectMLExecutionProvider;
 use ort::inputs;
 use ort::session::builder::GraphOptimizationLevel;
 use ort::session::Session;
@@ -11,6 +15,10 @@ use std::fs;
 use std::path::Path;
 
 pub type DecoderState = (Array3<f32>, Array3<f32>);
+
+// DXGI enumeration lives in `crate::device_enum` so the adapter index the
+// settings UI shows is exactly the DirectML device id used here.
+use crate::device_enum::enumerate_dxgi_adapters;
 
 const SUBSAMPLING_FACTOR: usize = 8;
 const WINDOW_SIZE: f32 = 0.01;
@@ -25,6 +33,29 @@ pub struct TimestampedResult {
     pub text: String,
     pub timestamps: Vec<f32>,
     pub tokens: Vec<String>,
+    /// Language id emitted by a v3 prompt, such as "pt". Absent on v2 models.
+    pub detected_language: Option<String>,
+}
+
+/// `pt-BR` and `pt_BR` become `pt`. `auto` and `auto-translate` stay unset
+/// so the decoder may detect the language once and then keep it.
+pub fn primary_language_code(language: &str) -> Option<String> {
+    let code = language.trim().to_ascii_lowercase();
+    if code.is_empty() || code == "auto" || code == "auto-translate" {
+        return None;
+    }
+    code.split(['-', '_']).next().map(|part| part.to_string())
+}
+
+/// Two- or three-letter language tags from the v3 vocabulary, such as `<|pt|>`.
+pub fn language_id_token(token: &str) -> Option<&str> {
+    let token = token.trim();
+    let inner = token.strip_prefix("<|")?.strip_suffix("|>")?;
+    if (2..=3).contains(&inner.len()) && inner.chars().all(|c| c.is_ascii_lowercase()) {
+        Some(inner)
+    } else {
+        None
+    }
 }
 
 #[derive(thiserror::Error, Debug)]
@@ -94,8 +125,6 @@ impl ParakeetModel {
         crate::ensure_onnx_runtime_available()
             .map_err(|error| ParakeetError::RuntimeUnavailable(error.to_string()))?;
 
-        let providers = vec![CPUExecutionProvider::default().build()];
-
         // Try quantized version first if requested, fallback to regular version
         let model_filename = if try_quantized {
             let quantized_name = format!("{}.int8.onnx", model_name);
@@ -117,10 +146,124 @@ impl ParakeetModel {
             regular_name
         };
 
+        let model_path = model_dir.as_ref().join(&model_filename);
+        let mut last_error: Option<ParakeetError> = None;
+
+        for (label, providers) in Self::execution_provider_attempts() {
+            // DirectML is pinned to a single thread; CUDA keeps the caller's
+            // setting (`None` means parallel execution).
+            let threads = if label.starts_with("DirectML") {
+                Some(1)
+            } else {
+                intra_threads
+            };
+            match Self::commit_session(&model_path, providers, threads) {
+                Ok(session) => {
+                    log::info!(
+                        "Parakeet model '{}' using execution provider: {}",
+                        model_filename,
+                        label
+                    );
+                    for input in &session.inputs {
+                        log::info!(
+                            "Parakeet Model '{}' input: name={}, type={:?}",
+                            model_filename,
+                            input.name,
+                            input.input_type
+                        );
+                    }
+                    return Ok(session);
+                }
+                Err(error) => {
+                    log::warn!(
+                        "Parakeet EP '{}' failed for '{}': {}",
+                        label,
+                        model_filename,
+                        error
+                    );
+                    last_error = Some(error);
+                }
+            }
+        }
+
+        Err(last_error.unwrap_or_else(|| {
+            ParakeetError::RuntimeUnavailable("no ONNX execution provider worked".into())
+        }))
+    }
+
+    /// CUDA (when the CUDA provider DLL is available), then the DirectML adapters
+    /// chosen by the stored compute-device selection (or the automatic
+    /// NVIDIA-first order when none was stored), then CPU as fallback.
+    /// Selecting "CPU" in settings skips DirectML entirely; CUDA is still probed
+    /// first because a failed CUDA session falls through to DirectML and CPU.
+    fn execution_provider_attempts() -> Vec<(String, Vec<ExecutionProviderDispatch>)> {
+        let cuda_present = crate::parakeet_engine::cuda_runtime::cuda_provider_dll_present();
+
+        #[cfg(target_os = "windows")]
+        let dml_ids = crate::compute_device::dml_device_order(&enumerate_dxgi_adapters());
+        #[cfg(not(target_os = "windows"))]
+        let dml_ids: Vec<i32> = Vec::new();
+
+        let mut attempts: Vec<(String, Vec<ExecutionProviderDispatch>)> = Vec::new();
+
+        // CUDA device 0 is the CUDA device itself (the RTX 5070), not the DXGI
+        // adapter index DirectML uses.
+        if cuda_present {
+            log::info!("Parakeet CUDA execution provider available; trying CUDA:0 first");
+            attempts.push((
+                "CUDA:0".to_string(),
+                vec![CUDAExecutionProvider::default()
+                    .with_device_id(0)
+                    .build()
+                    .error_on_failure()],
+            ));
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            log::info!("Parakeet DirectML adapter order: {dml_ids:?}");
+
+            for &device_id in &dml_ids {
+                attempts.push((
+                    format!("DirectML:{device_id}"),
+                    vec![DirectMLExecutionProvider::default()
+                        .with_device_id(device_id)
+                        .build()
+                        .error_on_failure()],
+                ));
+            }
+        }
+
+        attempts.push((
+            "CPU".to_string(),
+            vec![CPUExecutionProvider::default().build().error_on_failure()],
+        ));
+
+        // `provider_order` owns the naming; both lists are built from the same
+        // `cuda_present` / `dml_ids`, so they always have the same length.
+        for (attempt, label) in attempts
+            .iter_mut()
+            .zip(crate::parakeet_engine::provider_order::execution_provider_labels(
+                cuda_present,
+                &dml_ids,
+            ))
+        {
+            attempt.0 = label;
+        }
+
+        attempts
+    }
+
+    fn commit_session(
+        model_path: &Path,
+        providers: Vec<ExecutionProviderDispatch>,
+        intra_threads: Option<usize>,
+    ) -> Result<Session, ParakeetError> {
+        let parallel = intra_threads.is_none();
         let mut builder = Session::builder()?
             .with_optimization_level(GraphOptimizationLevel::Level3)?
             .with_execution_providers(providers)?
-            .with_parallel_execution(true)?;
+            .with_parallel_execution(parallel)?;
 
         if let Some(threads) = intra_threads {
             builder = builder
@@ -128,18 +271,7 @@ impl ParakeetModel {
                 .with_inter_threads(threads)?;
         }
 
-        let session = builder.commit_from_file(model_dir.as_ref().join(&model_filename))?;
-
-        for input in &session.inputs {
-            log::info!(
-                "Parakeet Model '{}' input: name={}, type={:?}",
-                model_filename,
-                input.name,
-                input.input_type
-            );
-        }
-
-        Ok(session)
+        Ok(builder.commit_from_file(model_path)?)
     }
 
     fn load_vocab<P: AsRef<Path>>(model_dir: P) -> Result<(Vec<String>, i32), ParakeetError> {
@@ -328,6 +460,16 @@ impl ParakeetModel {
         &mut self,
         waveforms: &ArrayViewD<f32>,
         waveforms_len: &ArrayViewD<i64>,
+        language: Option<&str>,
+    ) -> Result<Vec<TimestampedResult>, ParakeetError> {
+        self.recognize_batch_with_language(waveforms, waveforms_len, language)
+    }
+
+    fn recognize_batch_with_language(
+        &mut self,
+        waveforms: &ArrayViewD<f32>,
+        waveforms_len: &ArrayViewD<i64>,
+        language: Option<&str>,
     ) -> Result<Vec<TimestampedResult>, ParakeetError> {
         // Preprocess and encode
         let (features, features_lens) = self.preprocess(waveforms, waveforms_len)?;
@@ -338,7 +480,7 @@ impl ParakeetModel {
         let mut results = Vec::new();
         for (encodings, &encodings_len) in encoder_out.outer_iter().zip(encoder_out_lens.iter()) {
             let (tokens, timestamps) =
-                self.decode_sequence(&encodings.view(), encodings_len as usize)?;
+                self.decode_sequence(&encodings.view(), encodings_len as usize, language)?;
             let result = self.decode_tokens(tokens, timestamps);
             results.push(result);
         }
@@ -346,14 +488,59 @@ impl ParakeetModel {
         Ok(results)
     }
 
+    fn token_id(&self, token: &str) -> Option<i32> {
+        self.vocab
+            .iter()
+            .position(|entry| entry == token)
+            .map(|index| index as i32)
+    }
+
+    /// v3 models code-switch unless the decoder is primed. v2 has no prompt
+    /// tokens, so this stays empty and decoding is unchanged.
+    fn language_prompt(&self, language: Option<&str>) -> Vec<i32> {
+        let Some(start) = self.token_id("<|startoftranscript|>") else {
+            return Vec::new();
+        };
+        let mut prompt = vec![start];
+        let forced = language.and_then(|code| self.token_id(&format!("<|{code}|>")));
+        if let Some(language_id) = forced {
+            prompt.push(language_id);
+            if let Some(keep) = self.token_id("<|nopredict_lang|>") {
+                prompt.push(keep);
+            }
+        } else if let Some(predict) = self.token_id("<|predict_lang|>") {
+            prompt.push(predict);
+        }
+        for token in ["<|pnc|>", "<|notimestamp|>", "<|nodiarize|>"] {
+            if let Some(id) = self.token_id(token) {
+                prompt.push(id);
+            }
+        }
+        prompt
+    }
+
     fn decode_sequence(
         &mut self,
         encodings: &ArrayViewD<f32>, // [time_steps, 1024]
         encodings_len: usize,
+        language: Option<&str>,
     ) -> Result<(Vec<i32>, Vec<usize>), ParakeetError> {
         let mut prev_state = self.create_decoder_state()?;
+        let mut history = Vec::new();
         let mut tokens = Vec::new();
         let mut timestamps = Vec::new();
+
+        // Fold the language prompt into the decoder state on the first frame
+        // without emitting those control tokens into the transcript.
+        if encodings_len > 0 {
+            let frame0 = encodings.slice(ndarray::s![0, ..]).to_owned().into_dyn();
+            for token in self.language_prompt(language) {
+                history.push(token);
+                let (_probs, new_state) =
+                    self.decode_step(&history, &prev_state, &frame0.view())?;
+                prev_state = new_state;
+            }
+        }
 
         let mut t = 0;
         let mut emitted_tokens = 0;
@@ -363,7 +550,7 @@ impl ParakeetModel {
             // Convert to dynamic dimension to match decode_step parameter type
             let encoder_step_dyn = encoder_step.to_owned().into_dyn();
             let (probs, new_state) =
-                self.decode_step(&tokens, &prev_state, &encoder_step_dyn.view())?;
+                self.decode_step(&history, &prev_state, &encoder_step_dyn.view())?;
 
             // For TDT models, split output into vocab logits and duration logits
             // output[:vocab_size] = vocabulary logits
@@ -392,6 +579,7 @@ impl ParakeetModel {
 
             if token != self.blank_idx {
                 prev_state = new_state;
+                history.push(token);
                 tokens.push(token);
                 timestamps.push(t);
                 emitted_tokens += 1;
@@ -449,9 +637,26 @@ impl ParakeetModel {
             })
             .collect();
 
+        let mut detected_language = None;
+        let mut spoken = Vec::new();
+        let mut spoken_timestamps = Vec::new();
+        for (token, timestamp) in tokens.into_iter().zip(timestamps) {
+            if let Some(language) = language_id_token(&token) {
+                if detected_language.is_none() {
+                    detected_language = Some(language.to_string());
+                }
+                continue;
+            }
+            if token.starts_with("<|") && token.ends_with("|>") {
+                continue;
+            }
+            spoken.push(token);
+            spoken_timestamps.push(timestamp);
+        }
+
         let text = match &*DECODE_SPACE_RE {
             Ok(regex) => regex
-                .replace_all(&tokens.join(""), |caps: &regex::Captures| {
+                .replace_all(&spoken.join(""), |caps: &regex::Captures| {
                     if caps.get(1).is_some() {
                         " "
                     } else {
@@ -459,10 +664,10 @@ impl ParakeetModel {
                     }
                 })
                 .to_string(),
-            Err(_) => tokens.join(""), // Fallback if regex failed to compile
+            Err(_) => spoken.join(""), // Fallback if regex failed to compile
         };
 
-        let float_timestamps: Vec<f32> = timestamps
+        let float_timestamps: Vec<f32> = spoken_timestamps
             .iter()
             .map(|&t| WINDOW_SIZE * SUBSAMPLING_FACTOR as f32 * t as f32)
             .collect();
@@ -470,13 +675,15 @@ impl ParakeetModel {
         TimestampedResult {
             text,
             timestamps: float_timestamps,
-            tokens,
+            tokens: spoken,
+            detected_language,
         }
     }
 
     pub fn transcribe_samples(
         &mut self,
         samples: Vec<f32>,
+        language: Option<&str>,
     ) -> Result<TimestampedResult, ParakeetError> {
         let batch_size = 1;
         let samples_len = samples.len();
@@ -488,7 +695,8 @@ impl ParakeetModel {
         let waveforms_lens = Array1::from_vec(vec![samples_len as i64]).into_dyn();
 
         // Run recognition to get detailed results
-        let results = self.recognize_batch(&waveforms.view(), &waveforms_lens.view())?;
+        let results =
+            self.recognize_batch(&waveforms.view(), &waveforms_lens.view(), language)?;
 
         // Extract the first (and only) result
         let timestamped_result = results.into_iter().next().ok_or_else(|| {
@@ -499,5 +707,48 @@ impl ParakeetModel {
         })?;
 
         Ok(timestamped_result)
+    }
+}
+
+#[cfg(test)]
+mod execution_provider_attempt_tests {
+    use super::ParakeetModel;
+
+    #[test]
+    fn every_attempt_refuses_silent_cpu_fallback() {
+        let attempts = ParakeetModel::execution_provider_attempts();
+        assert!(!attempts.is_empty());
+        assert_eq!(attempts.last().map(|(label, _)| label.as_str()), Some("CPU"));
+        for (label, providers) in &attempts {
+            assert_eq!(providers.len(), 1, "{label}");
+            let rendered = format!("{:?}", providers[0]);
+            assert!(
+                rendered.contains("error_on_failure: true"),
+                "{label} dispatch was {rendered}"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod language_prompt_tests {
+    use super::{language_id_token, primary_language_code};
+
+    #[test]
+    fn language_codes_collapse_to_the_vocabulary_tag() {
+        assert_eq!(primary_language_code("pt-BR").as_deref(), Some("pt"));
+        assert_eq!(primary_language_code("EN").as_deref(), Some("en"));
+        assert_eq!(primary_language_code("auto"), None);
+        assert_eq!(primary_language_code("auto-translate"), None);
+        assert_eq!(primary_language_code("  "), None);
+    }
+
+    #[test]
+    fn only_short_language_tags_are_detected() {
+        assert_eq!(language_id_token("<|pt|>"), Some("pt"));
+        assert_eq!(language_id_token("<|en|>"), Some("en"));
+        assert_eq!(language_id_token("<|startoftranscript|>"), None);
+        assert_eq!(language_id_token("<|nopredict_lang|>"), None);
+        assert_eq!(language_id_token("olá"), None);
     }
 }

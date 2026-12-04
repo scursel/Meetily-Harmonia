@@ -1,0 +1,147 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { X } from 'lucide-react';
+import { SpeakerNamesMapping } from '@/types';
+import { useConfig } from '@/contexts/ConfigContext';
+
+interface SpeakerNameEditorProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  detectedSpeakers: string[]; // List of unique speakers from transcripts
+}
+
+export function SpeakerNameEditor({
+  open,
+  onOpenChange,
+  detectedSpeakers,
+}: SpeakerNameEditorProps) {
+  const { speakerNamesMapping, updateSpeakerNamesMapping } = useConfig();
+  const [localMapping, setLocalMapping] = useState<SpeakerNamesMapping>(speakerNamesMapping);
+
+  useEffect(() => {
+    // Sync local state when open or detected speakers change
+    if (open) {
+      setLocalMapping(speakerNamesMapping);
+    }
+  }, [open, speakerNamesMapping]);
+
+  const handleNameChange = (speakerId: string, newName: string) => {
+    setLocalMapping(prev => ({
+      ...prev,
+      [speakerId]: newName.trim() || `Falante ${getSpeakerNumber(speakerId)}`,
+    }));
+  };
+
+  const getSpeakerNumber = (speakerId: string): number => {
+    const match = speakerId.match(/speaker_(\d+)/i);
+    return match ? parseInt(match[1], 10) : 0;
+  };
+
+  const getDefaultName = (speakerId: string): string => {
+    // Returns default display name based on speaker number
+    const num = getSpeakerNumber(speakerId);
+    return num > 0 ? `Falante ${num}` : speakerId;
+  };
+
+  const handleSave = () => {
+    // Save to context which updates localStorage and triggers re-renders
+    updateSpeakerNamesMapping(localMapping);
+    onOpenChange(false);
+  };
+
+  const handleReset = () => {
+    const resetMapping: SpeakerNamesMapping = {};
+    detectedSpeakers.forEach(speaker => {
+      resetMapping[speaker] = getDefaultName(speaker);
+    });
+    setLocalMapping(resetMapping);
+  };
+
+  const getColorForSpeaker = (speakerId: string): string => {
+    const palettes = [
+      'bg-blue-100 text-blue-800 border-blue-200',
+      'bg-emerald-100 text-emerald-800 border-emerald-200',
+      'bg-purple-100 text-purple-800 border-purple-200',
+      'bg-amber-100 text-amber-800 border-amber-200',
+      'bg-rose-100 text-rose-800 border-rose-200',
+      'bg-cyan-100 text-cyan-800 border-cyan-200',
+    ];
+    const n = getSpeakerNumber(speakerId);
+    return isNaN(n) 
+      ? 'bg-gray-100 text-gray-800 border-gray-200' 
+      : palettes[(n - 1) % palettes.length];
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl w-full max-h-[80vh] overflow-hidden flex flex-col">
+        <div className="flex justify-between items-center pb-4 border-b">
+          <DialogHeader>
+            <DialogTitle className="text-xl">Editar Nomes dos Falantes</DialogTitle>
+          </DialogHeader>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onOpenChange(false)}
+            className="h-8 w-8 p-0"
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+
+        {/* Content */}
+        <div className="flex-1 overflow-y-auto py-4">
+          <p className="text-sm text-gray-600 mb-4">
+            Personalize os nomes dos falantes detectados na transcrição. O sistema identificou{' '}
+            <span className="font-semibold">{detectedSpeakers.length}</span> falante(s).
+          </p>
+
+          {detectedSpeakers.map((speakerId) => {
+            const currentName = localMapping[speakerId] || getDefaultName(speakerId);
+            const colorClass = getColorForSpeaker(speakerId);
+
+            return (
+              <div key={speakerId} className="mb-4">
+                <Label className={`inline-flex items-center text-sm font-semibold px-2 py-0.5 rounded-full border mb-2 ${colorClass}`}>
+                  {getSpeakerNumber(speakerId) > 0 ? `Falante ${getSpeakerNumber(speakerId)}` : speakerId}
+                </Label>
+                <Input
+                  value={currentName}
+                  onChange={(e) => handleNameChange(speakerId, e.target.value)}
+                  placeholder="Digite o nome..."
+                  className="w-full"
+                />
+              </div>
+            );
+          })}
+
+          {detectedSpeakers.length === 0 && (
+            <div className="text-center py-8 text-gray-500">
+              <p>Nenhum falante detectado ainda.</p>
+              <p className="text-sm mt-2">Os nomes aparecerão automaticamente quando a diarização identificar os falantes.</p>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <DialogFooter className="border-t pt-4 flex gap-3">
+          <Button
+            variant="outline"
+            onClick={handleReset}
+            disabled={Object.keys(localMapping).length === 0}
+          >
+            Restaurar Padrões
+          </Button>
+          <Button onClick={handleSave} disabled={detectedSpeakers.length === 0}>
+            Salvar Alterações
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

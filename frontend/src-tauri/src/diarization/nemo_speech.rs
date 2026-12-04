@@ -38,7 +38,8 @@ pub fn set_bundled_model_index(path: PathBuf) {
 }
 
 /// Resolve o `model-index.json` a passar ao binário: recurso embutido primeiro,
-/// depois o caminho relativo à instalação que o binário tenta sozinho.
+/// depois `share/nemo-speech` ao lado do executável. O binário sozinho procura
+/// `../share`, que não existe quando o exe está em `Meetily-App`.
 fn resolve_model_index() -> Option<PathBuf> {
     if let Ok(idx) = BUNDLED_MODEL_INDEX.read() {
         if let Some(path) = idx.clone() {
@@ -48,7 +49,57 @@ fn resolve_model_index() -> Option<PathBuf> {
             log::warn!("Bundled nemo-speech model-index não existe mais: {:?}", path);
         }
     }
-    None
+
+    model_index_candidates()
+        .into_iter()
+        .find(|path| path.is_file())
+}
+
+fn model_index_candidates() -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Ok(current_exe) = std::env::current_exe() {
+        if let Some(exe_dir) = current_exe.parent() {
+            candidates.push(exe_dir.join("share").join("nemo-speech").join("model-index.json"));
+            if let Some(parent) = exe_dir.parent() {
+                candidates.push(parent.join("share").join("nemo-speech").join("model-index.json"));
+            }
+        }
+    }
+    candidates
+}
+
+fn diarization_devices(configured: &str, nvidia_present: bool) -> Vec<String> {
+    if configured.eq_ignore_ascii_case("cpu") {
+        return vec!["cpu".to_string()];
+    }
+    if !configured.eq_ignore_ascii_case("auto") {
+        let mut devices = vec![configured.to_string()];
+        devices.push("cpu".to_string());
+        return devices;
+    }
+    if nvidia_present {
+        vec!["cuda".to_string(), "cpu".to_string()]
+    } else {
+        vec!["auto".to_string(), "cpu".to_string()]
+    }
+}
+
+fn nvidia_gpu_present() -> bool {
+    let mut command = std::process::Command::new("nvidia-smi");
+    command.arg("-L");
+
+    // Hide console window on Windows
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    command
+        .output()
+        .map(|output| output.status.success())
+        .unwrap_or(false)
 }
 
 /// Converte a saída JSON do NeMo-Speech em uma lista de turnos de fala padronizados.
@@ -193,10 +244,7 @@ pub async fn run_diarization(wav_path: &Path) -> Result<Vec<SpeakerTurn>> {
         .filter(|value| *value > 0)
         .unwrap_or(DEFAULT_TIMEOUT_SECS);
 
-    let mut devices = vec![configured_device.clone()];
-    if !configured_device.eq_ignore_ascii_case("cpu") {
-        devices.push("cpu".to_string());
-    }
+    let devices = diarization_devices(&configured_device, nvidia_gpu_present());
 
     log::info!(
         "Diarization: binary='{}', device='{}', timeout={}s",
@@ -209,8 +257,8 @@ pub async fn run_diarization(wav_path: &Path) -> Result<Vec<SpeakerTurn>> {
     for (index, device) in devices.iter().enumerate() {
         if index > 0 {
             log::warn!(
-                "Diarization failed on device '{}'; retrying once on CPU",
-                configured_device
+                "Diarization failed on device '{}'; retrying on '{}'",
+                devices[0], device
             );
         }
 
@@ -245,6 +293,28 @@ async fn run_diarization_with_device(
         .stderr(Stdio::piped())
         // Garante que o processo não fique órfão quando o timeout cancela a espera.
         .kill_on_drop(true);
+
+    // No Windows, evita abrir uma janela de console preta ao disparar o sidecar.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    if let Some(exe_dir) = bin_path.parent() {
+        command.current_dir(exe_dir);
+    }
+    if let Ok(cuda_path) = std::env::var("CUDA_PATH") {
+        let cuda_bin = PathBuf::from(cuda_path).join("bin");
+        if cuda_bin.is_dir() {
+            let inherited = std::env::var("PATH").unwrap_or_default();
+            let mut path = cuda_bin.into_os_string();
+            path.push(";");
+            path.push(inherited);
+            command.env("PATH", path);
+        }
+    }
 
     // O binário resolve o model-index relativo à instalação; em bundle, apontamos
     // explicitamente para o recurso embutido.
@@ -301,6 +371,19 @@ async fn run_diarization_with_device(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diarization_uses_cuda_before_cpu_when_nvidia_is_present() {
+        assert_eq!(
+            diarization_devices("auto", true),
+            vec!["cuda".to_string(), "cpu".to_string()]
+        );
+    }
+
+    #[test]
+    fn diarization_stays_on_cpu_when_that_device_is_requested() {
+        assert_eq!(diarization_devices("cpu", true), vec!["cpu".to_string()]);
+    }
 
     #[test]
     fn test_parse_nemo_speech_sample_fixture() {

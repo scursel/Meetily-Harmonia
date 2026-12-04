@@ -479,7 +479,11 @@ async fn transcribe_chunk_with_provider<R: Runtime>(
             }
         }
         TranscriptionEngine::Parakeet(parakeet_engine) => {
-            match parakeet_engine.transcribe_audio(speech_samples).await {
+            let language = crate::get_language_preference_internal();
+            match parakeet_engine
+                .transcribe_audio(speech_samples, language)
+                .await
+            {
                 Ok(text) => {
                     let cleaned_text = text.trim().to_string();
                     if cleaned_text.is_empty() {

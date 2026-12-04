@@ -1,8 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex as StdMutex;
-// Removed unused import
-
 // Performance optimization: Conditional logging macros for hot paths
 #[cfg(debug_assertions)]
 macro_rules! perf_debug {
@@ -42,6 +40,8 @@ pub mod config;
 pub mod console_utils;
 pub mod database;
 pub mod diarization;
+pub mod compute_device;
+pub mod device_enum;
 pub mod notifications;
 pub mod ollama;
 pub mod onboarding;
@@ -445,6 +445,17 @@ pub fn get_language_preference_internal() -> Option<String> {
     LANGUAGE_PREFERENCE.lock().ok().map(|lang| lang.clone())
 }
 
+// Placeholder command - actual implementation in frontend
+#[tauri::command]
+async fn export_transcript_to_md(
+  _meeting_id: String,
+  _include_summary: bool,
+) -> Result<(), String> {
+  log_info!("[Export MD] Not implemented in backend - using frontend instead");
+  Ok(()) // Will be handled by frontend directly
+}
+
+
 pub fn run() {
     log::set_max_level(log::LevelFilter::Info);
 
@@ -505,6 +516,10 @@ pub fn run() {
                 )),
             };
 
+
+            // Restore the compute device (ONNX execution provider target) the
+            // user picked in a previous session, before any model is loaded.
+            compute_device::initialize_from_app(_app.handle());
             log::info!("Application setup complete");
 
             // Initialize system tray
@@ -792,6 +807,13 @@ pub fn run() {
             audio::recording_preferences::get_audio_backend_info,
             // Language preference commands
             set_language_preference,
+            // Compute device selection (DXGI adapters + CPU)
+            compute_device::get_available_compute_devices,
+            compute_device::get_compute_device_selection,
+            compute_device::sync_compute_device,
+            compute_device::set_compute_device,
+            // Export transcript to markdown
+            export_transcript_to_md,
             // Notification system commands
             notifications::commands::get_notification_settings,
             notifications::commands::set_notification_settings,

@@ -34,6 +34,9 @@ export interface VirtualizedTranscriptViewProps {
     totalCount?: number;
     loadedCount?: number;
     onLoadMore?: () => void;
+    
+    /** Optional custom function to get speaker badge info */
+    getSpeakerBadge?: (speakerId?: string) => { colorClass: string; label?: string } | null;
 }
 
 // Threshold for enabling virtualization (below this, use simple rendering)
@@ -89,6 +92,7 @@ const TranscriptSegment = memo(function TranscriptSegment({
     speaker,
     isStreaming,
     showConfidence,
+    getSpeakerBadge,
 }: {
     id: string;
     timestamp: number;
@@ -97,9 +101,12 @@ const TranscriptSegment = memo(function TranscriptSegment({
     speaker?: string;
     isStreaming: boolean;
     showConfidence: boolean;
+    getSpeakerBadge?: (speakerId?: string) => { colorClass: string; label?: string } | null;
 }) {
     const displayText = cleanStopWords(text) || (text.trim() === '' ? '[Silence]' : text);
-    const speakerBadge = getSpeakerBadge(speaker);
+    
+    // Use custom function if provided, otherwise use default
+    const speakerBadge = getSpeakerBadge?.(speaker) ?? null;
 
     return (
         <div id={`segment-${id}`} className="mb-3">
@@ -151,6 +158,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
     totalCount = 0,
     loadedCount = 0,
     onLoadMore,
+    getSpeakerBadge,
 }) => {
     // Create scroll ref first - shared between virtualizer and auto-scroll hook
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -324,6 +332,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         speaker={segment.speaker}
                                         isStreaming={isStreaming}
                                         showConfidence={showConfidence}
+                                        getSpeakerBadge={getSpeakerBadge}
                                     />
                                 </div>
                             );
@@ -381,6 +390,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         speaker={segment.speaker}
                                         isStreaming={isStreaming}
                                         showConfidence={showConfidence}
+                                        getSpeakerBadge={getSpeakerBadge}
                                     />
                                 </motion.div>
                             );

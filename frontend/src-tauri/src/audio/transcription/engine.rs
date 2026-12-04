@@ -197,6 +197,8 @@ pub async fn get_or_init_transcription_engine<R: Runtime>(
 
             match engine {
                 Some(engine) => {
+                    // Each recording starts without a leftover language from the last one.
+                    crate::parakeet_engine::parakeet_engine::clear_parakeet_auto_language();
                     // Check if model is loaded
                     if engine.is_model_loaded().await {
                         let model_name = engine.get_current_model().await

@@ -9,6 +9,8 @@ import { TranscriptSettings } from '@/components/TranscriptSettings';
 import { RecordingSettings } from '@/components/RecordingSettings';
 import { PreferenceSettings } from '@/components/PreferenceSettings';
 import { SummaryModelSettings } from '@/components/SummaryModelSettings';
+import { FeatureFlagSettings } from '@/components/FeatureFlagSettings';
+import { ComputeDeviceSettings } from '@/components/ComputeDeviceSettings';
 import { BetaSettings } from '@/components/BetaSettings';
 import { useConfig } from '@/contexts/ConfigContext';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -115,11 +117,13 @@ export default function SettingsPage() {
             <TabsContent value="recording">
               <RecordingSettings />
             </TabsContent>
-            <TabsContent value="Transcriptionmodels">
+            <TabsContent value="Transcriptionmodels" className="space-y-6">
               <TranscriptSettings
                 transcriptModelConfig={transcriptModelConfig}
                 setTranscriptModelConfig={setTranscriptModelConfig}
               />
+              <FeatureFlagSettings />
+              <ComputeDeviceSettings />
             </TabsContent>
             <TabsContent value="summaryModels">
               <SummaryModelSettings />

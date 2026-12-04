@@ -15,6 +15,15 @@ export interface TranscriptModelProps {
     apiKey?: string | null;
 }
 
+const PROVIDER_LABELS: Record<TranscriptModelProps['provider'], string> = {
+    localWhisper: 'Local Whisper',
+    parakeet: 'Parakeet',
+    deepgram: 'Deepgram',
+    elevenLabs: 'ElevenLabs',
+    groq: 'Groq',
+    openai: 'OpenAI',
+};
+
 export interface TranscriptSettingsProps {
     transcriptModelConfig: TranscriptModelProps;
     setTranscriptModelConfig: (config: TranscriptModelProps) => void;
@@ -102,6 +111,21 @@ export function TranscriptSettings({ transcriptModelConfig, setTranscriptModelCo
                     <h3 className="text-lg font-semibold text-gray-900">Transcript Settings</h3>
                 </div> */}
                 <div className="space-y-4 pb-6">
+                    <div className="mx-1 p-3 bg-gray-50 border border-gray-200 rounded-md text-sm">
+                        <p className="text-gray-700">
+                            Em uso:{' '}
+                            <span className="font-medium">{PROVIDER_LABELS[transcriptModelConfig.provider]}</span>
+                            {' — '}
+                            <code className="text-xs bg-gray-200 px-1.5 py-0.5 rounded">
+                                {transcriptModelConfig.model}
+                            </code>
+                        </p>
+                        {uiProvider !== transcriptModelConfig.provider && (
+                            <p className="mt-1 text-xs text-amber-700">
+                                {PROVIDER_LABELS[uiProvider]} está selecionado acima; escolha um modelo para aplicá-lo.
+                            </p>
+                        )}
+                    </div>
                     <div>
                         <Label className="block text-sm font-medium text-gray-700 mb-1">
                             Transcript Model

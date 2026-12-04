@@ -3,11 +3,13 @@
 import { useState, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
-import { Copy, FolderOpen, RefreshCw } from 'lucide-react';
+import { Copy, FolderOpen, RefreshCw, PenSquare, Download } from 'lucide-react';
 import Analytics from '@/lib/analytics';
 import { RetranscribeDialog } from './RetranscribeDialog';
 import { useConfig } from '@/contexts/ConfigContext';
-
+import { SpeakerNameEditor } from '@/components/SpeakerNameEditor';
+import { TranscriptExport } from '@/components/TranscriptExport';
+import { useMemo } from 'react';
 
 interface TranscriptButtonGroupProps {
   transcriptCount: number;
@@ -16,6 +18,9 @@ interface TranscriptButtonGroupProps {
   meetingId?: string;
   meetingFolderPath?: string | null;
   onRefetchTranscripts?: () => Promise<void>;
+  transcripts?: any[];
+  meetingTitle?: string;
+  summary?: any;
 }
 
 
@@ -26,9 +31,14 @@ export function TranscriptButtonGroup({
   meetingId,
   meetingFolderPath,
   onRefetchTranscripts,
+  transcripts = [],
+  meetingTitle = '',
+  summary,
 }: TranscriptButtonGroupProps) {
-  const { betaFeatures } = useConfig();
+  const { betaFeatures, speakerNamesMapping, featureFlags } = useConfig();
   const [showRetranscribeDialog, setShowRetranscribeDialog] = useState(false);
+  const [showSpeakerEditor, setShowSpeakerEditor] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
 
   const handleRetranscribeComplete = useCallback(async () => {
     // Refetch transcripts to show the updated data
@@ -37,8 +47,42 @@ export function TranscriptButtonGroup({
     }
   }, [onRefetchTranscripts]);
 
+  // Extract unique speakers from transcripts
+  const detectedSpeakers = useMemo(() => {
+    const speakerSet = new Set<string>();
+    transcripts.forEach((t: any) => {
+      if (t.speaker) {
+        speakerSet.add(t.speaker);
+      }
+    });
+    return Array.from(speakerSet).sort((a: string, b: string) => {
+      const numA = parseInt(a.match(/\d+/)?.[0] || '0');
+      const numB = parseInt(b.match(/\d+/)?.[0] || '0');
+      return numA - numB;
+    });
+  }, [transcripts]);
+
+  // Map speaker display name
+  const getSpeakerDisplayName = (speakerId?: string): string | undefined => {
+    if (!speakerId) return undefined;
+    
+    // Check for custom name first
+    const customName = speakerNamesMapping[speakerId];
+    if (customName) {
+      return customName;
+    }
+    
+    // Default to "Falante X" format
+    const num = speakerId.match(/speaker_(\d+)/i)?.[1];
+    if (num) {
+      return `Falante ${num}`;
+    }
+    
+    return speakerId;
+  };
+
   return (
-    <div className="flex items-center justify-center w-full gap-2">
+    <div className="flex items-center justify-center w-full gap-2 flex-wrap">
       <ButtonGroup>
         <Button
           variant="outline"
@@ -84,6 +128,41 @@ export function TranscriptButtonGroup({
             <span className="hidden @[22rem]:inline">Enhance</span>
           </Button>
         )}
+
+        {/* Edit Speakers button - only show if there are transcripts with speakers */}
+        {featureFlags.speakerNames && detectedSpeakers.length > 0 && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="px-2 @[22rem]:px-4"
+            onClick={() => {
+              Analytics.trackButtonClick('edit_speakers', 'meeting_details');
+              setShowSpeakerEditor(true);
+            }}
+            title="Edit speaker names"
+          >
+            <PenSquare className="@[22rem]:mr-2" size={18} />
+            <span className="hidden @[22rem]:inline">Edit Speakers</span>
+          </Button>
+        )}
+
+        {/* Export MD button */}
+        {featureFlags.markdownExport && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="px-2 @[22rem]:px-4"
+            onClick={() => {
+              Analytics.trackButtonClick('export_md', 'meeting_details');
+              setShowExportModal(true);
+            }}
+            title="Export to Markdown"
+            disabled={transcriptCount === 0}
+          >
+            <Download className="@[22rem]:mr-2" size={18} />
+            <span className="hidden @[22rem]:inline">Export MD</span>
+          </Button>
+        )}
       </ButtonGroup>
 
       {betaFeatures.importAndRetranscribe && meetingId && meetingFolderPath && (
@@ -95,6 +174,22 @@ export function TranscriptButtonGroup({
           onComplete={handleRetranscribeComplete}
         />
       )}
+
+      {/* Speaker Name Editor Modal */}
+      <SpeakerNameEditor
+        open={showSpeakerEditor}
+        onOpenChange={setShowSpeakerEditor}
+        detectedSpeakers={detectedSpeakers}
+      />
+
+      {/* Transcript Export Modal */}
+      <TranscriptExport
+        open={showExportModal}
+        onOpenChange={setShowExportModal}
+        transcripts={transcripts}
+        meetingTitle={meetingTitle}
+        summary={summary}
+      />
     </div>
   );
 }

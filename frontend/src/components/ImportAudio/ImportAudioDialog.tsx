@@ -137,7 +137,13 @@ export function ImportAudioDialog({
       resetSelection();
       setTitle('');
       setTitleModifiedByUser(false);
-      setSelectedLang(selectedLanguage || 'auto');
+      const savedLanguage = selectedLanguage || 'auto';
+      setSelectedLang(
+        transcriptModelConfig.provider === 'parakeet' &&
+          (savedLanguage === 'auto' || savedLanguage === 'auto-translate')
+          ? 'pt'
+          : savedLanguage
+      );
       setShowAdvanced(false);
 
       // Validate preselected file if provided
@@ -172,10 +178,10 @@ export function ImportAudioDialog({
   const isParakeetModel = selectedModel?.provider === 'parakeet';
 
   useEffect(() => {
-    if (isParakeetModel && selectedLang !== 'auto') {
-      setSelectedLang('auto');
+    if (isParakeetModel && (selectedLang === 'auto' || selectedLang === 'auto-translate')) {
+      setSelectedLang('pt');
     }
-  }, [isParakeetModel, selectedLang]);
+  }, [isParakeetModel]); // only when the chosen model becomes Parakeet
 
   const handleSelectFile = async () => {
     const info = await selectFile();
@@ -190,7 +196,7 @@ export function ImportAudioDialog({
     await startImport(
       fileInfo.path,
       title || fileInfo.filename,
-      isParakeetModel ? null : selectedLang === 'auto' ? null : selectedLang,
+      selectedLang === 'auto' || selectedLang === 'auto-translate' ? null : selectedLang,
       selectedModel?.name || null,
       selectedModel?.provider || null
     );
@@ -343,36 +349,29 @@ export function ImportAudioDialog({
                   {showAdvanced && (
                     <div className="p-3 pt-0 space-y-4 border-t">
                       {/* Language selector */}
-                      {!isParakeetModel ? (
-                        <div className="space-y-2">
-                          <div className="flex items-center gap-2">
-                            <Globe className="h-4 w-4 text-muted-foreground" />
-                            <span className="text-sm font-medium">Language</span>
-                          </div>
-                          <Select value={selectedLang} onValueChange={setSelectedLang}>
-                            <SelectTrigger className="w-full">
-                              <SelectValue placeholder="Select language" />
-                            </SelectTrigger>
-                            <SelectContent className="max-h-60">
-                              {LANGUAGES.map((lang) => (
-                                <SelectItem key={lang.code} value={lang.code}>
-                                  {lang.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2">
+                          <Globe className="h-4 w-4 text-muted-foreground" />
+                          <span className="text-sm font-medium">Language</span>
                         </div>
-                      ) : (
-                        <div className="space-y-2">
-                          <div className="flex items-center gap-2">
-                            <Globe className="h-4 w-4 text-muted-foreground" />
-                            <span className="text-sm font-medium">Language</span>
-                          </div>
+                        <Select value={selectedLang} onValueChange={setSelectedLang}>
+                          <SelectTrigger className="w-full">
+                            <SelectValue placeholder="Select language" />
+                          </SelectTrigger>
+                          <SelectContent className="max-h-60">
+                            {LANGUAGES.filter((lang) => !isParakeetModel || lang.code !== 'auto-translate').map((lang) => (
+                              <SelectItem key={lang.code} value={lang.code}>
+                                {lang.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {isParakeetModel && (
                           <p className="text-xs text-muted-foreground">
-                            Language selection isn't supported for Parakeet. It always uses automatic detection.
+                            Parakeet keeps this language for the whole file. Portuguese is the default.
                           </p>
-                        </div>
-                      )}
+                        )}
+                      </div>
 
                       {/* Model selector */}
                       {availableModels.length > 0 && (

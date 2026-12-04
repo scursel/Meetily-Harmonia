@@ -56,7 +56,9 @@ pub fn encode_single_audio(
             "mp4",
             output_path.to_str().unwrap(),
         ])
-        .stdin(Stdio::piped())
+        .stdin(Stdio::piped());
+
+    let command = command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 

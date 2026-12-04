@@ -1,7 +1,9 @@
 const path = require('path');
-const tiptapPmResolveBase = path.dirname(require.resolve('@tiptap/pm/model'));
-const resolveFromTiptapPm = (pkg) =>
-  require.resolve(pkg, { paths: [tiptapPmResolveBase] });
+
+// Keep a single ProseMirror instance for BlockNote (no TipTap/Remirror).
+const blocknoteCoreDir = path.dirname(require.resolve('@blocknote/core'));
+const resolveFromBlockNote = (pkg) =>
+  require.resolve(pkg, { paths: [blocknoteCoreDir] });
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -10,11 +12,9 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
-  // Add basePath configuration
   basePath: '',
   assetPrefix: '/',
 
-  // Add webpack configuration for Tauri
   webpack: (config, { isServer }) => {
     if (!isServer) {
       config.resolve.fallback = {
@@ -24,24 +24,23 @@ const nextConfig = {
         os: false,
       };
 
-      // Keep ProseMirror single-instanced for BlockNote/Tiptap.
       config.resolve.alias = {
         ...config.resolve.alias,
         '@blocknote/core$': require.resolve('@blocknote/core'),
         '@blocknote/react$': require.resolve('@blocknote/react'),
         '@blocknote/shadcn$': require.resolve('@blocknote/shadcn'),
-        'prosemirror-model': resolveFromTiptapPm('prosemirror-model'),
-        'prosemirror-state': resolveFromTiptapPm('prosemirror-state'),
-        'prosemirror-view': resolveFromTiptapPm('prosemirror-view'),
-        'prosemirror-transform': resolveFromTiptapPm('prosemirror-transform'),
-        'prosemirror-tables': resolveFromTiptapPm('prosemirror-tables'),
-        'prosemirror-schema-list': resolveFromTiptapPm('prosemirror-schema-list'),
-        'prosemirror-keymap': resolveFromTiptapPm('prosemirror-keymap'),
-        'prosemirror-commands': resolveFromTiptapPm('prosemirror-commands'),
-        'prosemirror-history': resolveFromTiptapPm('prosemirror-history'),
-        'prosemirror-inputrules': resolveFromTiptapPm('prosemirror-inputrules'),
-        'prosemirror-gapcursor': resolveFromTiptapPm('prosemirror-gapcursor'),
-        'prosemirror-dropcursor': resolveFromTiptapPm('prosemirror-dropcursor'),
+        'prosemirror-model': resolveFromBlockNote('prosemirror-model'),
+        'prosemirror-state': resolveFromBlockNote('prosemirror-state'),
+        'prosemirror-view': resolveFromBlockNote('prosemirror-view'),
+        'prosemirror-transform': resolveFromBlockNote('prosemirror-transform'),
+        'prosemirror-tables': resolveFromBlockNote('prosemirror-tables'),
+        'prosemirror-schema-list': resolveFromBlockNote('prosemirror-schema-list'),
+        'prosemirror-keymap': resolveFromBlockNote('prosemirror-keymap'),
+        'prosemirror-commands': resolveFromBlockNote('prosemirror-commands'),
+        'prosemirror-history': resolveFromBlockNote('prosemirror-history'),
+        'prosemirror-inputrules': resolveFromBlockNote('prosemirror-inputrules'),
+        'prosemirror-gapcursor': resolveFromBlockNote('prosemirror-gapcursor'),
+        'prosemirror-dropcursor': resolveFromBlockNote('prosemirror-dropcursor'),
       };
     }
     return config;
