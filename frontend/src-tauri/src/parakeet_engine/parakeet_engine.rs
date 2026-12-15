@@ -584,14 +584,6 @@ impl ParakeetEngine {
             pinned_parakeet_language()
         };
 
-        let duration_seconds = audio_data.len() as f64 / 16000.0; // Assuming 16kHz
-        log::debug!(
-            "Parakeet transcribing {} samples ({:.1}s, language: {:?})",
-            audio_data.len(),
-            duration_seconds,
-            forced
-        );
-
         let result = model
             .transcribe_samples(audio_data, forced.as_deref())
             .map_err(|e| anyhow!("Parakeet transcription failed: {}", e))?;
@@ -602,7 +594,6 @@ impl ParakeetEngine {
             }
         }
 
-        log::debug!("Parakeet transcription result: '{}'", result.text);
         Ok(result)
     }
 
