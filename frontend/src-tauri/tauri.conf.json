@@ -16,6 +16,7 @@
                 "title": "meetily",
                 "width": 1100,
                 "height": 700,
+                "center": true,
                 "preventOverflow": true,
                 "resizable": true,
                 "fullscreen": false,

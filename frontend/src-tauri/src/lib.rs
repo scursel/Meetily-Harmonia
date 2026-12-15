@@ -763,10 +763,25 @@ pub fn run() {
                 log::info!("Startup: showing and focusing main window");
                 let _ = window.unminimize();
                 let _ = window.show();
+                tray::ensure_window_on_screen(&window);
                 let _ = window.set_focus();
                 let _ = window.set_always_on_top(true);
                 let _ = window.set_always_on_top(false);
             }
+
+            // Deferred restore: Windows/Tauri can apply the minimized creation
+            // placement (SW_SHOWMINIMIZED, rect -21333,-21333) after this setup
+            // hook runs, so re-check shortly after startup.
+            let app_handle = _app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(600));
+                if let Some(window) = app_handle.get_webview_window("main") {
+                    let _ = window.unminimize();
+                    let _ = window.show();
+                    tray::ensure_window_on_screen(&window);
+                    let _ = window.set_focus();
+                }
+            });
 
             Ok(())
         })

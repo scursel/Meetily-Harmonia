@@ -1,5 +1,5 @@
 use tauri::{
-    Emitter,
+    Emitter, LogicalSize, WebviewWindow,
     menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
     tray::TrayIconBuilder,
     AppHandle, Manager, Runtime,
@@ -409,6 +409,36 @@ fn build_menu<R: Runtime>(
         .build()
 }
 
+/// Windows can spawn the main window with the minimized off-screen placement
+/// (-21333,-21333 with a title-bar-sized rect and a 0x0 normal rect);
+/// `unminimize`/`show` alone cannot restore a valid rect in that state.
+fn is_offscreen_minimized(x: i32, y: i32, width: u32, height: u32) -> bool {
+    x <= -20000 || y <= -20000 || width < 300 || height < 100
+}
+
+pub(crate) fn ensure_window_on_screen<R: Runtime>(window: &WebviewWindow<R>) {
+    let minimized = window.is_minimized().unwrap_or(false);
+    if let (Ok(pos), Ok(size)) = (window.outer_position(), window.inner_size()) {
+        let offscreen = is_offscreen_minimized(pos.x, pos.y, size.width, size.height);
+        if minimized || offscreen {
+            log::warn!(
+                "Main window off-screen/minimized (minimized={}) at ({},{}) {}x{}; restoring and recentering if needed",
+                minimized,
+                pos.x,
+                pos.y,
+                size.width,
+                size.height
+            );
+            let _ = window.unminimize();
+            if offscreen {
+                let _ = window.set_size(LogicalSize::new(1100.0, 700.0));
+                let _ = window.center();
+            }
+            let _ = window.show();
+        }
+    }
+}
+
 pub(crate) fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
     log::info!("focus_main_window called");
     if let Some(window) = app.get_webview_window("main") {
@@ -419,6 +449,8 @@ pub(crate) fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
         if let Err(e) = window.show() {
             log::error!("Failed to show main window: {}", e);
         }
+
+        ensure_window_on_screen(&window);
 
         let _ = window.set_always_on_top(true);
         let _ = window.set_always_on_top(false);
@@ -433,5 +465,30 @@ pub(crate) fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
         log::info!("focus_main_window completed successfully");
     } else {
         log::warn!("Could not find main window");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_offscreen_minimized;
+
+    #[test]
+    fn detects_windows_minimized_sentinel_placement() {
+        assert!(is_offscreen_minimized(-21333, -21333, 158, 26));
+    }
+
+    #[test]
+    fn detects_degenerate_size() {
+        assert!(is_offscreen_minimized(0, 0, 0, 0));
+    }
+
+    #[test]
+    fn allows_legit_secondary_monitor_negative_coords() {
+        assert!(!is_offscreen_minimized(-1920, 0, 1100, 700));
+    }
+
+    #[test]
+    fn allows_normal_window() {
+        assert!(!is_offscreen_minimized(100, 100, 1100, 700));
     }
 }
