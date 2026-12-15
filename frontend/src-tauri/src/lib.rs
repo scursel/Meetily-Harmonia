@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex as StdMutex;
 // Performance optimization: Conditional logging macros for hot paths
@@ -62,6 +63,130 @@ use notifications::commands::NotificationManagerState;
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, Runtime};
 use tokio::sync::RwLock;
+
+type SplitLogger = (log::LevelFilter, Box<dyn log::Log>);
+
+enum StartupLogDestination {
+    Persistent(PathBuf),
+    Stream,
+}
+
+fn startup_log_directory(app_data_dir: &Path) -> PathBuf {
+    #[cfg(debug_assertions)]
+    {
+        app_data_dir.join("logs-dev")
+    }
+
+    #[cfg(not(debug_assertions))]
+    {
+        app_data_dir.join("logs")
+    }
+}
+
+fn acquire_startup_logger<T, E>(
+    app_data_dir: Option<PathBuf>,
+    mut acquire: impl FnMut(StartupLogDestination) -> Result<T, E>,
+) -> Result<(T, bool), E> {
+    if let Some(app_data_dir) = app_data_dir {
+        if let Ok(logger) = acquire(StartupLogDestination::Persistent(
+            startup_log_directory(&app_data_dir),
+        )) {
+            return Ok((logger, true));
+        }
+    }
+
+    acquire(StartupLogDestination::Stream).map(|logger| (logger, false))
+}
+
+fn meetily_log_builder(
+    targets: Vec<tauri_plugin_log::Target>,
+    verbose: bool,
+) -> tauri_plugin_log::Builder {
+    let builder = tauri_plugin_log::Builder::new()
+        .targets(targets)
+        .rotation_strategy({
+            #[cfg(debug_assertions)]
+            {
+                tauri_plugin_log::RotationStrategy::KeepSome(10)
+            }
+            #[cfg(not(debug_assertions))]
+            {
+                tauri_plugin_log::RotationStrategy::KeepSome(5)
+            }
+        })
+        .max_file_size(10_000_000)
+        .timezone_strategy(tauri_plugin_log::TimezoneStrategy::UseLocal)
+        .format(|out, message, record| {
+            let line = utils::bounded_log_line(format_args!(
+                "[{}][{}][{}][{}:{}] {}",
+                chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f"),
+                record.level(),
+                record.target(),
+                record.file().unwrap_or("unknown"),
+                record.line().unwrap_or(0),
+                message
+            ));
+            out.finish(format_args!("{}", line))
+        });
+
+    if verbose {
+        builder
+            .level(log::LevelFilter::Info)
+            .level_for("app_lib", log::LevelFilter::Debug)
+    } else {
+        builder
+            .level(log::LevelFilter::Warn)
+            .level_for("app_lib", log::LevelFilter::Info)
+    }
+}
+
+fn split_startup_logger<R: Runtime>(
+    app: &AppHandle<R>,
+    app_data_dir: Option<PathBuf>,
+    verbose: bool,
+) -> Result<(SplitLogger, bool), tauri_plugin_log::Error> {
+    acquire_startup_logger(app_data_dir, |destination| {
+        let targets = match destination {
+            StartupLogDestination::Persistent(path) => {
+                #[cfg(debug_assertions)]
+                {
+                    vec![
+                        tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
+                        tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Folder {
+                            path,
+                            file_name: None,
+                        }),
+                    ]
+                }
+                #[cfg(not(debug_assertions))]
+                {
+                    vec![tauri_plugin_log::Target::new(
+                        tauri_plugin_log::TargetKind::Folder {
+                            path,
+                            file_name: None,
+                        },
+                    )]
+                }
+            }
+            StartupLogDestination::Stream => {
+                #[cfg(debug_assertions)]
+                {
+                    vec![tauri_plugin_log::Target::new(
+                        tauri_plugin_log::TargetKind::Stdout,
+                    )]
+                }
+                #[cfg(not(debug_assertions))]
+                {
+                    vec![tauri_plugin_log::Target::new(
+                        tauri_plugin_log::TargetKind::Stderr,
+                    )]
+                }
+            }
+        };
+        let (_, level, logger) = meetily_log_builder(targets, verbose).split(app)?;
+        Ok((level, logger))
+    })
+}
 
 static RECORDING_FLAG: AtomicBool = AtomicBool::new(false);
 
@@ -457,8 +582,6 @@ async fn export_transcript_to_md(
 
 
 pub fn run() {
-    log::set_max_level(log::LevelFilter::Info);
-
     let mut builder = tauri::Builder::default();
 
     #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
@@ -477,6 +600,7 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_store::Builder::default().build())
+        .plugin(tauri_plugin_log::Builder::new().skip_logger().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
@@ -487,6 +611,22 @@ pub fn run() {
         .manage(audio::init_system_audio_state())
         .manage(summary::summary_engine::ModelManagerState(Arc::new(tokio::sync::Mutex::new(None))))
         .setup(|_app| {
+            let verbose = cfg!(debug_assertions)
+                || std::env::var("MEETILY_DEBUG_LOG")
+                    .map(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+                    .unwrap_or(false);
+            let app_data_dir = _app.path().app_data_dir().ok();
+            match split_startup_logger(_app.handle(), app_data_dir, verbose) {
+                Ok(((level, logger), persistent)) => {
+                    if tauri_plugin_log::attach_logger(level, logger).is_err() || !persistent {
+                        eprintln!("Meetily logging is unavailable or degraded.");
+                    }
+                }
+                Err(_) => eprintln!("Meetily logging is unavailable or degraded."),
+            }
+
+            log::info!("Starting application...");
+
             #[cfg(target_os = "windows")]
             match _app.path().resolve(
                 "onnxruntime.dll",
@@ -905,4 +1045,64 @@ pub fn run() {
                 _ => {}
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{acquire_startup_logger, startup_log_directory, StartupLogDestination};
+    use std::cell::RefCell;
+
+    #[test]
+    fn logging_startup_falls_back_when_log_path_is_a_file() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let app_data_dir = temp_dir.path().join("app-data");
+        std::fs::write(&app_data_dir, "").unwrap();
+        let attempts = RefCell::new(Vec::new());
+
+        let logger = acquire_startup_logger(Some(app_data_dir), |destination| match destination {
+            StartupLogDestination::Persistent(path) => {
+                attempts.borrow_mut().push("persistent");
+                std::fs::create_dir_all(path).map(|_| "persistent")
+            }
+            StartupLogDestination::Stream => {
+                attempts.borrow_mut().push("stream");
+                Ok("stream")
+            }
+        })
+        .unwrap();
+
+        assert_eq!(logger, ("stream", false));
+        assert_eq!(*attempts.borrow(), ["persistent", "stream"]);
+    }
+
+    #[test]
+    fn logging_startup_uses_persistent_sink_when_writable() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let app_data_dir = temp_dir.path().join("app-data");
+        let expected_log_dir = startup_log_directory(&app_data_dir);
+
+        let logger = acquire_startup_logger(Some(app_data_dir), |destination| match destination {
+            StartupLogDestination::Persistent(path) => {
+                std::fs::create_dir_all(&path)?;
+                Ok::<_, std::io::Error>(path)
+            }
+            StartupLogDestination::Stream => unreachable!("stream fallback was not needed"),
+        })
+        .unwrap();
+
+        assert!(logger.1);
+        assert_eq!(logger.0, expected_log_dir);
+        assert!(logger.0.is_dir());
+    }
+
+    #[test]
+    fn logging_startup_handles_missing_data_dir() {
+        let logger = acquire_startup_logger(None, |destination| match destination {
+            StartupLogDestination::Persistent(_) => unreachable!("no persistent path was provided"),
+            StartupLogDestination::Stream => Ok::<_, std::io::Error>("stream"),
+        })
+        .unwrap();
+
+        assert_eq!(logger, ("stream", false));
+    }
 }
