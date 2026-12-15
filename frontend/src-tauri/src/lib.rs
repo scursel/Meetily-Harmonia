@@ -627,6 +627,20 @@ pub fn run() {
 
             log::info!("Starting application...");
 
+            // Importação/transcrição pesada roda em background: prioridade abaixo
+            // da normal para o Windows sempre agendar UI/DWM/outros apps primeiro
+            // sob contenção (evita travar o sistema durante imports longos).
+            #[cfg(windows)]
+            {
+                unsafe {
+                    use windows_sys::Win32::System::Threading::{
+                        SetPriorityClass, GetCurrentProcess, BELOW_NORMAL_PRIORITY_CLASS,
+                    };
+                    SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+                }
+                log::info!("Process priority set to BelowNormal");
+            }
+
             #[cfg(target_os = "windows")]
             match _app.path().resolve(
                 "onnxruntime.dll",

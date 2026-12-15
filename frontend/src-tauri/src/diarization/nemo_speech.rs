@@ -232,7 +232,10 @@ pub fn resolve_nemo_speech_binary() -> PathBuf {
 /// e, para quem não aparece no overlap, por timbre (Gaussianas MFCC).
 /// Qualquer falha no caminho paralelo cai de volta para a execução única.
 /// Desligar com `MEETILY_DIARIZATION_PARALLEL=0` (ou 1).
-const DEFAULT_PARALLEL_WORKERS: usize = 4;
+/// Default 2: cada processo nemo-speech usa ~2GB de RAM; mais workers
+/// aumentam o pico de memória/paginação e travam o sistema em máquinas já
+/// carregadas. `MEETILY_DIARIZATION_PARALLEL` sobrescreve (0/1 = modo único).
+const DEFAULT_PARALLEL_WORKERS: usize = 2;
 const PARALLEL_OVERLAP_SECS: f64 = 120.0;
 const MIN_CHUNK_SECS: f64 = 45.0;
 const BOUNDARY_SEARCH_SECS: f64 = 20.0;
@@ -1140,12 +1143,16 @@ async fn run_diarization_with_device(
         // Garante que o processo não fique órfão quando o timeout cancela a espera.
         .kill_on_drop(true);
 
-    // No Windows, evita abrir uma janela de console preta ao disparar o sidecar.
+    // No Windows, evita abrir uma janela de console preta ao disparar o sidecar
+    // e roda o filho com prioridade abaixo da normal: com vários processos em
+    // paralelo, o sistema operacional continua agendando a UI primeiro sob
+    // contenção (sem travar o PC durante a diarização).
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x08000000;
-        command.creation_flags(CREATE_NO_WINDOW);
+        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x00004000;
+        command.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
     }
 
     if let Some(exe_dir) = bin_path.parent() {

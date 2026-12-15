@@ -150,12 +150,19 @@ impl ParakeetModel {
         let mut last_error: Option<ParakeetError> = None;
 
         for (label, providers) in Self::execution_provider_attempts() {
-            // DirectML is pinned to a single thread; CUDA keeps the caller's
-            // setting (`None` means parallel execution).
+            // DirectML is pinned to a single thread. CUDA/CPU sessions are capped
+            // (default 8, `MEETILY_PARKEET_THREADS` overrides) instead of ORT's
+            // unbounded default (= all cores), which saturates the machine and
+            // freezes the desktop during long imports.
             let threads = if label.starts_with("DirectML") {
                 Some(1)
             } else {
-                intra_threads
+                let cap = std::env::var("MEETILY_PARKEET_THREADS")
+                    .ok()
+                    .and_then(|value| value.trim().parse::<usize>().ok())
+                    .unwrap_or(8)
+                    .clamp(1, 32);
+                Some(intra_threads.unwrap_or(cap).clamp(1, 32))
             };
             match Self::commit_session(&model_path, providers, threads) {
                 Ok(session) => {
