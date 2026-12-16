@@ -61,7 +61,7 @@ export function PermissionWarning({
             <div className="flex items-center gap-2">
               {!hasMicrophone && <Mic className="h-4 w-4" />}
               {!hasSystemAudio && <Speaker className="h-4 w-4" />}
-              {!hasMicrophone && !hasSystemAudio ? 'Permissions Required' : !hasMicrophone ? 'Microphone Permission Required' : 'System Audio Permission Required'}
+              {!hasMicrophone && !hasSystemAudio ? 'Permissões Necessárias' : !hasMicrophone ? 'Permissão de Microfone Necessária' : 'Permissão de Áudio do Sistema Necessária'}
             </div>
           </AlertTitle>
           {/* Action Buttons */}
@@ -101,11 +101,11 @@ export function PermissionWarning({
                   Meetily needs access to your microphone to record meetings. No microphone devices were detected.
                 </p>
                 <div className="space-y-2 text-sm mb-4">
-                  <p className="font-medium">Please check:</p>
+                  <p className="font-medium">Verifique:</p>
                   <ul className="list-disc list-inside ml-2 space-y-1">
-                    <li>Your microphone is connected and powered on</li>
-                    <li>Microphone permission is granted in System Settings</li>
-                    <li>No other app is exclusively using the microphone</li>
+                    <li>Seu microfone está conectado e ligado</li>
+                    <li>A permissão do microfone é concedida nas Configurações do Sistema</li>
+                    <li>Nenhum outro app está usando o microfone exclusivamente</li>
                   </ul>
                 </div>
               </>
@@ -117,15 +117,15 @@ export function PermissionWarning({
                 <p className="mb-3">
                   {hasMicrophone
                     ? 'System audio capture is not available. You can still record with your microphone, but computer audio won\'t be captured.'
-                    : 'System audio capture is also not available.'}
+                    : 'A captura de áudio do sistema também não está disponível.'}
                 </p>
                 {isMacOS && (
                   <div className="space-y-2 text-sm mb-4">
-                    <p className="font-medium">To enable system audio on macOS:</p>
+                    <p className="font-medium">Para ativar o áudio do sistema no macOS:</p>
                     <ul className="list-disc list-inside ml-2 space-y-1">
-                      <li>Install a virtual audio device (e.g., BlackHole 2ch)</li>
-                      <li>Grant Screen Recording permission to Meetily</li>
-                      <li>Configure your audio routing in Audio MIDI Setup</li>
+                      <li>Instale um dispositivo de áudio virtual (ex.: BlackHole 2ch)</li>
+                      <li>Conceda a permissão de Gravação de Tela ao Meetily</li>
+                      <li>Configure o roteamento de áudio no Audio MIDI Setup</li>
                     </ul>
                   </div>
                 )}

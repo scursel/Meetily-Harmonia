@@ -114,8 +114,8 @@ export function useImportAudio({
             await applyPinnedSummaryLanguageToMeeting(event.payload.meeting_id);
           } catch (error) {
             console.warn('Failed to apply pinned summary language to imported meeting:', error);
-            toast.warning('Could not apply default summary language', {
-              description: 'The imported meeting was saved, but the default summary language was not applied.',
+            toast.warning('Não foi possível aplicar o idioma de resumo padrão', {
+              description: 'A reunião importada foi salva, mas o idioma de resumo padrão não foi aplicado.',
             });
           }
           onCompleteRef.current?.(event.payload);

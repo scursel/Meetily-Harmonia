@@ -64,7 +64,7 @@ export function useTranscriptRecovery(): UseTranscriptRecoveryReturn {
                 meetingFolder: meeting.folderPath
               });
 
-              // If no audio files, clear folderPath to show "No audio" in UI
+              // If no audio files, clear folderPath to show "Sem áudio" in UI
               return {
                 ...meeting,
                 folderPath: hasAudio ? meeting.folderPath : undefined
@@ -113,13 +113,13 @@ export function useTranscriptRecovery(): UseTranscriptRecoveryReturn {
       // 1. Load meeting metadata
       const metadata = await indexedDBService.getMeetingMetadata(meetingId);
       if (!metadata) {
-        throw new Error('Meeting metadata not found');
+        throw new Error('Metadados da reunião não encontrados');
       }
 
       // 2. Load all transcripts
       const transcripts = await loadMeetingTranscripts(meetingId);
       if (transcripts.length === 0) {
-        throw new Error('No transcripts found for this meeting');
+        throw new Error('Nenhuma transcrição encontrada para esta reunião');
       }
 
       // 3. Check for folder path
@@ -149,7 +149,7 @@ export function useTranscriptRecovery(): UseTranscriptRecoveryReturn {
             status: 'failed',
             chunk_count: 0,
             estimated_duration_seconds: 0,
-            message: error instanceof Error ? error.message : 'Unknown error'
+            message: error instanceof Error ? error.message : 'Erro desconhecido'
           };
         }
       } else {
@@ -157,7 +157,7 @@ export function useTranscriptRecovery(): UseTranscriptRecoveryReturn {
           status: 'none',
           chunk_count: 0,
           estimated_duration_seconds: 0,
-          message: 'No folder path available'
+          message: 'Nenhum caminho de pasta disponível'
         };
       }
 
@@ -188,8 +188,8 @@ export function useTranscriptRecovery(): UseTranscriptRecoveryReturn {
         await applyPinnedSummaryLanguageToMeeting(savedMeetingId);
       } catch (error) {
         console.warn('Failed to apply pinned summary language to recovered meeting:', error);
-        toast.warning('Could not apply default summary language', {
-          description: 'The recovered meeting was saved, but the default summary language was not applied.',
+        toast.warning('Não foi possível aplicar o idioma de resumo padrão', {
+          description: 'A reunião recuperada foi salva, mas o idioma de resumo padrão não foi aplicado.',
         });
       }
 

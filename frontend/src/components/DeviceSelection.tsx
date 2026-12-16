@@ -59,7 +59,7 @@ export function DeviceSelection({ selectedDevices, onDeviceChange, disabled = fa
       console.log('Fetched audio devices:', result);
     } catch (err) {
       console.error('Failed to fetch audio devices:', err);
-      setError('Failed to load audio devices. Please check your system audio settings.');
+      setError('Falha ao carregar dispositivos de áudio. Verifique as configurações de áudio do sistema.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -230,7 +230,7 @@ export function DeviceSelection({ selectedDevices, onDeviceChange, disabled = fa
       // Only monitor input devices for now (microphones)
       const deviceNames = inputDevices.map(device => device.name);
       if (deviceNames.length === 0) {
-        setError('No microphone devices found to monitor');
+        setError('Nenhum microfone encontrado para monitorar');
         return;
       }
 
@@ -240,7 +240,7 @@ export function DeviceSelection({ selectedDevices, onDeviceChange, disabled = fa
       console.log('Started audio level monitoring for input devices:', deviceNames);
     } catch (err) {
       console.error('Failed to start audio level monitoring:', err);
-      setError('Failed to start audio level monitoring');
+      setError('Falha ao iniciar o monitoramento de nível de áudio');
     }
   };
 
@@ -280,7 +280,7 @@ export function DeviceSelection({ selectedDevices, onDeviceChange, disabled = fa
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h4 className="text-sm font-medium text-gray-900">Audio Devices</h4>
+        <h4 className="text-sm font-medium text-gray-900">Dispositivos de Áudio</h4>
         <div className="flex items-center space-x-2">
           {/* TODO: Monitoring */}
           {/* <button */}
@@ -293,7 +293,7 @@ export function DeviceSelection({ selectedDevices, onDeviceChange, disabled = fa
           {/*   } disabled:pointer-events-none disabled:opacity-50`} */}
           {/*   title={inputDevices.length === 0 ? 'No microphones available to test' : ''} */}
           {/* > */}
-          {/*   {isMonitoring ? 'Stop Test' : 'Test Mic'} */}
+          {/*   {isMonitoring ? 'Parar Teste' : 'Testar Microfone'} */}
           {/* </button> */}
           <button
             onClick={handleRefresh}
@@ -316,9 +316,7 @@ export function DeviceSelection({ selectedDevices, onDeviceChange, disabled = fa
         <div className="space-y-2">
           <div className="flex items-center gap-2">
             <Mic className="h-4 w-4 text-gray-600" />
-            <Label htmlFor="mic-selection" className="text-sm font-medium text-gray-700">
-              Microphone
-            </Label>
+            <Label htmlFor="mic-selection" className="text-sm font-medium text-gray-700">Microfone</Label>
           </div>
           <Select
             value={selectedDevices.micDevice || 'default'}
@@ -326,10 +324,10 @@ export function DeviceSelection({ selectedDevices, onDeviceChange, disabled = fa
             disabled={disabled}
           >
             <SelectTrigger id="mic-selection" className="w-full">
-              <SelectValue placeholder="Select Microphone" />
+              <SelectValue placeholder="Selecionar Microfone" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="default">Default Microphone</SelectItem>
+              <SelectItem value="default">Microfone Padrão</SelectItem>
               {inputDevices.map((device) => (
                 <SelectItem
                   key={device.name}
@@ -341,13 +339,13 @@ export function DeviceSelection({ selectedDevices, onDeviceChange, disabled = fa
             </SelectContent>
           </Select>
           {inputDevices.length === 0 && (
-            <p className="text-xs text-gray-500">No microphone devices found</p>
+            <p className="text-xs text-gray-500">Nenhum microfone encontrado</p>
           )}
 
           {/* Audio Level Meters for Input Devices */}
           {showLevels && inputDevices.length > 0 && (
             <div className="space-y-2 pt-2 border-t border-gray-100">
-              <p className="text-xs text-gray-600 font-medium">Microphone Levels:</p>
+              <p className="text-xs text-gray-600 font-medium">Níveis do Microfone:</p>
               {inputDevices.map((device) => {
                 const levelData = audioLevels.get(device.name);
                 return (
@@ -384,9 +382,7 @@ export function DeviceSelection({ selectedDevices, onDeviceChange, disabled = fa
         <div className="space-y-2">
           <div className="flex items-center gap-2">
             <Speaker className="h-4 w-4 text-gray-600" />
-            <Label htmlFor="system-selection" className="text-sm font-medium text-gray-700">
-              System Audio
-            </Label>
+            <Label htmlFor="system-selection" className="text-sm font-medium text-gray-700">Áudio do Sistema</Label>
           </div>
 
           <Select
@@ -395,10 +391,10 @@ export function DeviceSelection({ selectedDevices, onDeviceChange, disabled = fa
             disabled={disabled}
           >
             <SelectTrigger id="system-selection" className="w-full">
-              <SelectValue placeholder="Select System Audio" />
+              <SelectValue placeholder="Selecionar Áudio do Sistema" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="default">Default System Audio</SelectItem>
+              <SelectItem value="default">Áudio do Sistema Padrão</SelectItem>
               {outputDevices.map((device) => (
                 <SelectItem
                   key={device.name}
@@ -411,7 +407,7 @@ export function DeviceSelection({ selectedDevices, onDeviceChange, disabled = fa
           </Select>
 
           {outputDevices.length === 0 && (
-            <p className="text-xs text-gray-500">No system audio devices found</p>
+            <p className="text-xs text-gray-500">Nenhum dispositivo de áudio do sistema encontrado</p>
           )}
 
           {/* Backend Selection - available on all platforms */}
@@ -425,13 +421,13 @@ export function DeviceSelection({ selectedDevices, onDeviceChange, disabled = fa
 
       {/* Info text */}
       <div className="text-xs text-gray-500 space-y-1">
-        <p>• <strong>Microphone:</strong> Records your voice and ambient sound</p>
-        <p>• <strong>System Audio:</strong> Records computer audio (music, calls, etc.)</p>
+        <p>• <strong>Microfone:</strong>Grava sua voz e o som ambiente</p>
+        <p>• <strong>Áudio do Sistema:</strong>Grava o áudio do computador (músicas, chamadas etc.)</p>
         {isMonitoring && (
-          <p>• <strong>Mic Levels:</strong> Green = good, Yellow = loud, Red = too loud</p>
+          <p>• <strong>Níveis do Microfone:</strong> Green = good, Yellow = loud, Red = too loud</p>
         )}
         {!isMonitoring && inputDevices.length > 0 && (
-          <p>• <strong>Tip:</strong> Click "Test Mic" to check if your microphone is working</p>
+          <p>• <strong>Dica:</strong> Click "Testar Microfone" to check if your microphone is working</p>
         )}
       </div>
     </div>

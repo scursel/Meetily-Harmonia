@@ -105,7 +105,7 @@ export function ImportAudioDialog({
   }, [router, refetchMeetings, onComplete, onOpenChange]);
 
   const handleImportError = useCallback((error: string) => {
-    toast.error('Import failed', { description: error });
+    toast.error('Falha na importação', { description: error });
   }, []);
 
   const {
@@ -205,7 +205,7 @@ export function ImportAudioDialog({
   const handleCancel = async () => {
     if (isProcessing) {
       await cancelImport();
-      toast.info('Import cancelled');
+      toast.info('Importação cancelada');
     }
     onOpenChange(false);
   };
@@ -263,10 +263,10 @@ export function ImportAudioDialog({
           </DialogTitle>
           <DialogDescription>
             {isProcessing
-              ? progress?.message || 'Processing audio...'
+              ? progress?.message || 'Processando áudio...'
               : error
-              ? 'An error occurred during import'
-              : 'Import an audio file to create a new meeting with transcripts'}
+              ? 'Ocorreu um erro durante a importação'
+              : 'Importe um arquivo de áudio para criar uma nova reunião com transcrições'}
           </DialogDescription>
         </DialogHeader>
 
@@ -296,14 +296,14 @@ export function ImportAudioDialog({
 
                   {/* Editable title */}
                   <div className="space-y-1">
-                    <label className="text-sm font-medium text-gray-700">Meeting Title</label>
+                    <label className="text-sm font-medium text-gray-700">Título da Reunião</label>
                     <Input
                       value={title}
                       onChange={(e) => {
                         setTitle(e.target.value);
                         setTitleModifiedByUser(true);
                       }}
-                      placeholder="Enter meeting title"
+                      placeholder="Digite o título da reunião"
                     />
                   </div>
 
@@ -338,7 +338,7 @@ export function ImportAudioDialog({
                     onClick={() => setShowAdvanced(!showAdvanced)}
                     className="w-full flex items-center justify-between p-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
                   >
-                    <span>Advanced Options</span>
+                    <span>Opções Avançadas</span>
                     {showAdvanced ? (
                       <ChevronUp className="h-4 w-4" />
                     ) : (
@@ -352,11 +352,11 @@ export function ImportAudioDialog({
                       <div className="space-y-2">
                         <div className="flex items-center gap-2">
                           <Globe className="h-4 w-4 text-muted-foreground" />
-                          <span className="text-sm font-medium">Language</span>
+                          <span className="text-sm font-medium">Idioma</span>
                         </div>
                         <Select value={selectedLang} onValueChange={setSelectedLang}>
                           <SelectTrigger className="w-full">
-                            <SelectValue placeholder="Select language" />
+                            <SelectValue placeholder="Selecionar idioma" />
                           </SelectTrigger>
                           <SelectContent className="max-h-60">
                             {LANGUAGES.filter((lang) => !isParakeetModel || lang.code !== 'auto-translate').map((lang) => (
@@ -378,7 +378,7 @@ export function ImportAudioDialog({
                         <div className="space-y-2">
                           <div className="flex items-center gap-2">
                             <Cpu className="h-4 w-4 text-muted-foreground" />
-                            <span className="text-sm font-medium">Model</span>
+                            <span className="text-sm font-medium">Modelo</span>
                           </div>
                           <Select
                             value={selectedModelKey}
@@ -386,7 +386,7 @@ export function ImportAudioDialog({
                             disabled={loadingModels}
                           >
                             <SelectTrigger className="w-full">
-                              <SelectValue placeholder={loadingModels ? 'Loading models...' : 'Select model'} />
+                              <SelectValue placeholder={loadingModels ? 'Carregando modelos...' : 'Selecionar modelo'} />
                             </SelectTrigger>
                             <SelectContent>
                               {availableModels.map((model) => (
@@ -459,9 +459,7 @@ export function ImportAudioDialog({
           )}
           {error && (
             <>
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
-                Close
-              </Button>
+              <Button variant="outline" onClick={() => onOpenChange(false)}>Fechar</Button>
               <Button onClick={reset} variant="outline">
                 Try Again
               </Button>

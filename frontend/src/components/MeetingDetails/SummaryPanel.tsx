@@ -107,8 +107,8 @@ export function SummaryPanel({
   const effectiveLangLabel = summaryLang ? labelForCode(summaryLang) : 'Auto';
   const isLocalFallbackLanguage = summaryLangStorage === 'local_fallback';
   const autoSubtitle = isLocalFallbackLanguage
-    ? 'Saved on this device for folderless meetings'
-    : 'Uses dominant transcript language';
+    ? 'Salvo neste dispositivo para reuniões sem pasta'
+    : 'Usa o idioma dominante da transcrição';
 
   useEffect(() => {
     let cancelled = false;
@@ -124,8 +124,8 @@ export function SummaryPanel({
         }
       } catch (err) {
         console.error('Failed to load summary language:', err);
-        toast.warning('Could not load saved summary language', {
-          description: 'Using Auto until meeting metadata can be read.',
+        toast.warning('Não foi possível carregar o idioma de resumo salvo', {
+          description: 'Usando Automático até conseguir ler os metadados da reunião.',
         });
         if (!cancelled && languageLoadVersionRef.current === loadVersion) setSummaryLang(null);
       }
@@ -157,7 +157,7 @@ export function SummaryPanel({
             setSummaryLang(saved.language);
             setSummaryLangStorage(saved.storage);
             if (saved.storage === 'local_fallback') {
-              toast.info('Summary language saved on this device', {
+              toast.info('Idioma do resumo salvo neste dispositivo', {
                 description: 'This meeting has no recording folder, so the preference cannot be written to meeting metadata.',
               });
             }
@@ -175,7 +175,7 @@ export function SummaryPanel({
             activeMeetingIdRef.current === request.meetingId
           ) {
             console.error('Failed to persist summary language:', err);
-            toast.error('Failed to save summary language');
+            toast.error('Falha ao salvar idioma do resumo');
             setSummaryLang(request.rollback.language);
             setSummaryLangStorage(request.rollback.storage);
             return;
@@ -220,7 +220,7 @@ export function SummaryPanel({
           variant="outline"
           size="sm"
           title={`Summary language: ${effectiveLangLabel}${isLocalFallbackLanguage ? ' (saved on this device)' : ''}`}
-          aria-label="Set summary language"
+          aria-label="Definir idioma do resumo"
         >
           <Languages size={18} />
           <span className="hidden @[40rem]:inline">{effectiveLangLabel}</span>
@@ -283,7 +283,7 @@ export function SummaryPanel({
         <div className="flex items-center justify-center flex-1">
           <div className="text-center">
             <div className="inline-block animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500 mb-4"></div>
-            <p className="text-gray-600">Generating AI Summary...</p>
+            <p className="text-gray-600">Gerando Resumo com IA...</p>
           </div>
         </div>
       ) : !hasSummary ? (

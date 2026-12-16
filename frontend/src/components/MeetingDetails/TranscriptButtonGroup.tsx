@@ -96,7 +96,7 @@ export function TranscriptButtonGroup({
           title={transcriptCount === 0 ? 'No transcript available' : 'Copy Transcript'}
         >
           <Copy />
-          <span className="hidden @[22rem]:inline">Copy</span>
+          <span className="hidden @[22rem]:inline">Copiar</span>
         </Button>
 
         <Button
@@ -107,10 +107,10 @@ export function TranscriptButtonGroup({
             Analytics.trackButtonClick('open_recording_folder', 'meeting_details');
             onOpenMeetingFolder();
           }}
-          title="Open Recording Folder"
+          title="Abrir Pasta da Gravação"
         >
           <FolderOpen className="@[22rem]:mr-2" size={18} />
-          <span className="hidden @[22rem]:inline">Recording</span>
+          <span className="hidden @[22rem]:inline">Gravação</span>
         </Button>
 
         {betaFeatures.importAndRetranscribe && meetingId && meetingFolderPath && (
@@ -122,10 +122,10 @@ export function TranscriptButtonGroup({
               Analytics.trackButtonClick('enhance_transcript', 'meeting_details');
               setShowRetranscribeDialog(true);
             }}
-            title="Retranscribe to enhance your recorded audio"
+            title="Retranscreva para aprimorar seu áudio gravado"
           >
             <RefreshCw className="@[22rem]:mr-2" size={18} />
-            <span className="hidden @[22rem]:inline">Enhance</span>
+            <span className="hidden @[22rem]:inline">Aprimorar</span>
           </Button>
         )}
 
@@ -139,10 +139,10 @@ export function TranscriptButtonGroup({
               Analytics.trackButtonClick('edit_speakers', 'meeting_details');
               setShowSpeakerEditor(true);
             }}
-            title="Edit speaker names"
+            title="Editar nomes dos falantes"
           >
             <PenSquare className="@[22rem]:mr-2" size={18} />
-            <span className="hidden @[22rem]:inline">Edit Speakers</span>
+            <span className="hidden @[22rem]:inline">Editar Falantes</span>
           </Button>
         )}
 
@@ -156,11 +156,11 @@ export function TranscriptButtonGroup({
               Analytics.trackButtonClick('export_md', 'meeting_details');
               setShowExportModal(true);
             }}
-            title="Export to Markdown"
+            title="Exportar para Markdown"
             disabled={transcriptCount === 0}
           >
             <Download className="@[22rem]:mr-2" size={18} />
-            <span className="hidden @[22rem]:inline">Export MD</span>
+            <span className="hidden @[22rem]:inline">Exportar MD</span>
           </Button>
         )}
       </ButtonGroup>

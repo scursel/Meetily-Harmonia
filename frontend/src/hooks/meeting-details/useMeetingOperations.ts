@@ -16,7 +16,7 @@ export function useMeetingOperations({
       await invokeTauri('open_meeting_folder', { meetingId: meeting.id });
     } catch (error) {
       console.error('Failed to open meeting folder:', error);
-      toast.error(error as string || 'Failed to open recording folder');
+      toast.error(error as string || 'Falha ao abrir a pasta da gravação');
     }
   }, [meeting.id]);
 

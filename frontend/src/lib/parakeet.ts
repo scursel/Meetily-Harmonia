@@ -12,7 +12,7 @@ export interface ParakeetModelInfo {
 
 export type QuantizationType = 'FP32' | 'Int8';
 export type ModelAccuracy = 'High' | 'Good' | 'Decent';
-export type ProcessingSpeed = 'Slow' | 'Medium' | 'Fast' | 'Very Fast' | 'Ultra Fast';
+export type ProcessingSpeed = 'Slow' | 'Medium' | 'Fast' | 'Muito Rápido' | 'Ultra Rápido';
 
 export type ModelStatus =
   | 'Available'
@@ -78,21 +78,21 @@ export const MODEL_DISPLAY_CONFIG: Record<string, ModelDisplayInfo> = {
 // Source: https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
 export const PARAKEET_MODEL_CONFIGS: Record<string, Partial<ParakeetModelInfo>> = {
   'parakeet-tdt-0.6b-v3-int8': {
-    description: 'Real time on M4 Max, optimized for speed',
+    description: 'Tempo real no M4 Max, otimizado para velocidade',
     size_mb: 670, // Actual download: 652MB encoder + 18.2MB decoder + 0.2MB extras
     accuracy: 'High',
-    speed: 'Ultra Fast',
+    speed: 'Ultra Rápido',
     quantization: 'Int8'
   },
   'parakeet-tdt-0.6b-v2-int8': {
-    description: '25x real-time, smaller size with good accuracy',
+    description: '25× tempo real, menor tamanho com boa precisão',
     size_mb: 661, // Actual download: 652MB encoder + 9MB decoder + 0.15MB extras
     accuracy: 'High',
-    speed: 'Very Fast',
+    speed: 'Muito Rápido',
     quantization: 'Int8'
   },
   'parakeet-tdt-0.6b-v3-fp32': {
-    description: '20x real-time on M4 Max, higher precision',
+    description: '20× tempo real no M4 Max, maior precisão',
     size_mb: 2554, // Actual download: 2.44GB + 41.8MB encoder + 72.5MB decoder + 0.2MB extras
     accuracy: 'High',
     speed: 'Fast',
@@ -145,9 +145,9 @@ export function isQuantizedModel(modelName: string): boolean {
 export function getModelPerformanceBadge(quantization: QuantizationType): { label: string; color: string } {
   switch (quantization) {
     case 'FP32':
-      return { label: 'Full Precision', color: 'blue' };
+      return { label: 'Precisão Total', color: 'blue' };
     case 'Int8':
-      return { label: 'Int8 Quantized', color: 'green' };
+      return { label: 'Quantizado Int8', color: 'green' };
     default:
       return { label: 'Standard', color: 'gray' };
   }

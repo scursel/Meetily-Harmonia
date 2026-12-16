@@ -157,7 +157,7 @@ export function RecordingStateProvider({ children }: { children: React.ReactNode
           console.log('[RecordingStateContext] Recording starting event');
           setState(prev => prev.status === RecordingStatus.RECORDING
             ? prev
-            : { ...prev, status: RecordingStatus.STARTING, statusMessage: 'Starting recording...' });
+            : { ...prev, status: RecordingStatus.STARTING, statusMessage: 'Iniciando gravação...' });
         });
         unsubscribers.push(unlistenStarting);
 
@@ -291,8 +291,7 @@ export function RecordingStateProvider({ children }: { children: React.ReactNode
           console.log('[RecordingStateContext] mic-unavailable');
           // Fires at recording start, before isRecording flips true, so this
           // is intentionally NOT gated by isRecordingRef.
-          toast.error(
-            'No microphone available — recording system audio only.',
+          toast.error('No microphone available — recording system audio only.',
             { duration: 8000 }
           );
         });

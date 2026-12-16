@@ -1,7 +1,7 @@
 // ISO 639-1 language codes supported by Whisper
 export const LANGUAGES = [
-  { code: 'auto', name: 'Auto Detect (Original Language)' },
-  { code: 'auto-translate', name: 'Auto Detect (Translate to English)' },
+  { code: 'auto', name: 'Detecção Automática (Idioma Original)' },
+  { code: 'auto-translate', name: 'Detecção Automática (Traduzir para Inglês)' },
   { code: 'en', name: 'English' },
   { code: 'zh', name: 'Chinese' },
   { code: 'de', name: 'German' },

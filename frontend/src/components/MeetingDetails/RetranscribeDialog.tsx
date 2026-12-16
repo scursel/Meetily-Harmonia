@@ -204,7 +204,7 @@ export function RetranscribeDialog({
 
   const handleStartRetranscription = async () => {
     if (!meetingFolderPath) {
-      setError('Meeting folder path not available');
+      setError('Caminho da pasta da reunião indisponível');
       return;
     }
 
@@ -242,7 +242,7 @@ export function RetranscribeDialog({
         await invoke('cancel_retranscription_command');
         setIsProcessing(false);
         setProgress(null);
-        toast.info('Retranscription cancelled');
+        toast.info('Retranscrição cancelada');
       } catch (err) {
         console.error('Failed to cancel retranscription:', err);
       }
@@ -298,10 +298,10 @@ export function RetranscribeDialog({
           </DialogTitle>
           <DialogDescription>
             {isProcessing
-              ? progress?.message || 'Processing audio...'
+              ? progress?.message || 'Processando áudio...'
               : error
-                ? 'An error occurred during retranscription'
-                : 'Re-process the audio with different language settings'}
+                ? 'Ocorreu um erro durante a retranscrição'
+                : 'Reprocessar o áudio com outras configurações de idioma'}
           </DialogDescription>
         </DialogHeader>
 
@@ -310,11 +310,11 @@ export function RetranscribeDialog({
             <div className="space-y-3">
               <div className="flex items-center gap-2">
                 <Globe className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm font-medium">Language</span>
+                <span className="text-sm font-medium">Idioma</span>
               </div>
               <Select value={selectedLang} onValueChange={setSelectedLang}>
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select language" />
+                  <SelectValue placeholder="Selecionar idioma" />
                 </SelectTrigger>
                 <SelectContent className="max-h-60">
                   {LANGUAGES.filter((lang) => !isParakeetModel || lang.code !== 'auto-translate').map((lang) => (
@@ -326,8 +326,8 @@ export function RetranscribeDialog({
               </Select>
               <p className="text-xs text-muted-foreground">
                 {isParakeetModel
-                  ? 'Parakeet keeps this language for the whole file. Portuguese is the default.'
-                  : 'Select a specific language to improve accuracy, or use auto-detect'}
+                  ? 'O Parakeet mantém este idioma para o arquivo inteiro. O português é o padrão.'
+                  : 'Selecione um idioma específico para melhorar a precisão, ou use a detecção automática'}
               </p>
             </div>
           )}
@@ -336,11 +336,11 @@ export function RetranscribeDialog({
             <div className="space-y-3">
               <div className="flex items-center gap-2">
                 <Cpu className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm font-medium">Model</span>
+                <span className="text-sm font-medium">Modelo</span>
               </div>
               <Select value={selectedModelKey} onValueChange={setSelectedModelKey} disabled={loadingModels}>
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder={loadingModels ? "Loading models..." : "Select model"} />
+                  <SelectValue placeholder={loadingModels ? "Carregando modelos..." : "Selecionar modelo"} />
                 </SelectTrigger>
                 <SelectContent>
                   {availableModels.map((model) => (
@@ -407,9 +407,7 @@ export function RetranscribeDialog({
           )}
           {error && (
             <>
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
-                Close
-              </Button>
+              <Button variant="outline" onClick={() => onOpenChange(false)}>Fechar</Button>
               <Button
                 onClick={() => {
                   setError(null);

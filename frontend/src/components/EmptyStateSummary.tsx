@@ -54,22 +54,20 @@ export function EmptyStateSummary({
                 className="gap-2"
               >
                 <Sparkles className="w-4 h-4" />
-                {isGenerating ? 'Generating...' : error ? 'Retry summary' : 'Generate Summary'}
+                {isGenerating ? 'Generating...' : error ? 'Tentar resumo de novo' : 'Gerar Resumo'}
               </Button>
             </div>
           </TooltipTrigger>
           {!hasModel && (
             <TooltipContent>
-              <p>Please select a model in Settings first</p>
+              <p>Selecione um modelo nas Configurações primeiro</p>
             </TooltipContent>
           )}
         </Tooltip>
       </TooltipProvider>
 
       {!hasModel && (
-        <p className="text-xs text-amber-600 mt-3">
-          Please select a model in Settings first
-        </p>
+        <p className="text-xs text-amber-600 mt-3">Selecione um modelo nas Configurações primeiro</p>
       )}
     </motion.div>
   );

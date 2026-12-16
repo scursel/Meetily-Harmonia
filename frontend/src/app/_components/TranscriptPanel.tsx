@@ -99,12 +99,10 @@ export function TranscriptPanel({
                       variant="outline"
                       size="sm"
                       onClick={copyTranscript}
-                      title="Copy Transcript"
+                      title="Copiar Transcrição"
                     >
                       <Copy />
-                      <span className='hidden md:inline'>
-                        Copy
-                      </span>
+                      <span className='hidden md:inline'>Copiar</span>
                     </Button>
                     
                     {featureFlags.markdownExport && (
@@ -112,13 +110,11 @@ export function TranscriptPanel({
                         variant="outline"
                         size="sm"
                         onClick={() => setIsExportModalOpen(true)}
-                        title="Export as Markdown"
+                        title="Exportar como Markdown"
                         disabled={transcripts.length === 0}
                       >
                         <FileText />
-                        <span className='hidden md:inline'>
-                          Export MD
-                        </span>
+                        <span className='hidden md:inline'>Exportar MD</span>
                       </Button>
                     )}
 
@@ -127,12 +123,10 @@ export function TranscriptPanel({
                         variant="outline"
                         size="sm"
                         onClick={handleEditSpeakers}
-                        title="Edit Speaker Names"
+                        title="Editar Nomes dos Falantes"
                       >
                         <Users />
-                        <span className='hidden md:inline'>
-                          Edit Speakers
-                        </span>
+                        <span className='hidden md:inline'>Editar Falantes</span>
                       </Button>
                     )}
                     
@@ -141,12 +135,10 @@ export function TranscriptPanel({
                         variant="outline"
                         size="sm"
                         onClick={() => showModal('languageSettings')}
-                        title="Language"
+                        title="Idioma"
                       >
                         <GlobeIcon />
-                        <span className='hidden md:inline'>
-                          Language
-                        </span>
+                        <span className='hidden md:inline'>Idioma</span>
                       </Button>
                     }
                   </>

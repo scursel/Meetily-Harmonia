@@ -19,7 +19,7 @@ export function SummaryLanguageSettings() {
     <div className="bg-white rounded-lg border border-gray-200 p-6 shadow-sm relative">
       <div className="flex items-center gap-2 mb-2">
         <Globe size={18} className="text-gray-500" />
-        <h3 className="text-lg font-semibold text-gray-900">Summary Language</h3>
+        <h3 className="text-lg font-semibold text-gray-900">Idioma do Resumo</h3>
       </div>
       <p className="text-sm text-gray-600 mb-4">
         Pin one language as the default for new meetings. Unpinned languages remain as
@@ -42,7 +42,7 @@ export function SummaryLanguageSettings() {
                 type="button"
                 aria-label={isPinned ? `Unpin ${labelForCode(code)} as default` : `Pin ${labelForCode(code)} as default`}
                 aria-pressed={isPinned}
-                title={isPinned ? 'Click to unset as default' : 'Click to set as default'}
+                title={isPinned ? 'Clique para remover o padrão' : 'Clique para definir como padrão'}
                 onClick={() => togglePin(code)}
                 className={`flex items-center gap-1.5 pl-3 pr-2 py-1 hover:brightness-95 active:brightness-90 ${
                   isPinned ? 'text-blue-800' : 'text-gray-800'
@@ -94,7 +94,7 @@ export function SummaryLanguageSettings() {
       <p className="text-xs text-gray-400 mt-3">
         {pinned
           ? `Default: ${labelForCode(pinned)} - click it again to unset. Max 5 quick-switch options.`
-          : 'Click any language to set it as your default. Max 5 quick-switch options.'}
+          : 'Clique em um idioma para defini-lo como padrão. Máx. de 5 opções de troca rápida.'}
       </p>
     </div>
   );

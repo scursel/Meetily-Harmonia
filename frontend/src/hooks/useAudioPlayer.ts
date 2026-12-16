@@ -35,7 +35,7 @@ export const useAudioPlayer = (audioPath: string | null) => {
       return true;
     } catch (error) {
       console.error('Error initializing AudioContext:', error);
-      setError('Failed to initialize audio');
+      setError('Falha ao inicializar o áudio');
       return false;
     }
   };
@@ -78,7 +78,7 @@ export const useAudioPlayer = (audioPath: string | null) => {
       });
       
       if (!result || result.length === 0) {
-        throw new Error('Empty audio data received');
+        throw new Error('Dados de áudio vazios recebidos');
       }
       
       console.log('Audio file read, size:', result.length, 'bytes');
@@ -122,7 +122,7 @@ export const useAudioPlayer = (audioPath: string | null) => {
           stack: error.stack,
         });
       }
-      setError('Failed to load audio file');
+      setError('Falha ao carregar o arquivo de áudio');
     }
   };
 
@@ -159,13 +159,13 @@ export const useAudioPlayer = (audioPath: string | null) => {
       // Initialize context if needed
       const initialized = await initAudioContext();
       if (!initialized) {
-        throw new Error('Audio context initialization failed');
+        throw new Error('Falha ao inicializar o contexto de áudio');
       }
       if (!audioRef.current) {
-        throw new Error('Audio context is null after initialization');
+        throw new Error('Contexto de áudio nulo após a inicialização');
       }
       if (!audioBufferRef.current) {
-        throw new Error('No audio buffer loaded - try loading the audio file first');
+        throw new Error('Nenhum buffer de áudio carregado - carregue o arquivo de áudio primeiro');
       }
       if (audioRef.current.state !== 'running') {
         throw new Error(`Audio context is in invalid state: ${audioRef.current.state}`);
@@ -232,7 +232,7 @@ export const useAudioPlayer = (audioPath: string | null) => {
       rafRef.current = requestAnimationFrame(updateTime);
     } catch (error) {
       console.error('Error during playback:', error);
-      setError('Failed to play audio');
+      setError('Falha ao reproduzir o áudio');
       stopPlayback();
     }
   };
