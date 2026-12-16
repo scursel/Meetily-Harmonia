@@ -8,6 +8,8 @@ import {
 } from '@/types';
 import { ModelConfig } from '@/components/ModelSettingsModal';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
+import { useConfig } from '@/contexts/ConfigContext';
+import { resolveSpeakerDisplayName } from '@/hooks/useSpeakerNames';
 import { invoke as invokeTauri } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 import Analytics from '@/lib/analytics';
@@ -113,6 +115,7 @@ export function useSummaryGeneration({
     finished: boolean;
   } | null>(null);
   const { startSummaryPolling, stopSummaryPolling } = useSidebar();
+  const { speakerNamesByMeeting } = useConfig();
 
   const getSummaryStatusMessage = useCallback((status: SummaryStatus) => {
     switch (status) {
@@ -442,21 +445,22 @@ export function useSummaryGeneration({
       return `[${Math.floor(totalSecs / 60).toString().padStart(2, '0')}:${(totalSecs % 60).toString().padStart(2, '0')}]`;
     };
 
+    // Use the names given to speakers in THIS meeting so the generated
+    // summary refers to people by name instead of "Falante N" everywhere.
+    const namesForMeeting = speakerNamesByMeeting[meeting.id] ?? {};
     return {
       transcriptText: allTranscripts
         .map((transcript) => {
           const time = formatTime(transcript.audio_start_time, transcript.timestamp);
           const speakerTag = transcript.speaker
-            ? (transcript.speaker.startsWith('speaker_')
-                ? `[Falante ${transcript.speaker.replace('speaker_', '')}]`
-                : `[${transcript.speaker}]`)
+            ? `[${resolveSpeakerDisplayName(transcript.speaker, namesForMeeting)}]`
             : '';
           return speakerTag ? `${time} ${speakerTag}: ${transcript.text}` : `${time} ${transcript.text}`;
         })
         .join('\n'),
       transcriptTexts: allTranscripts.map((transcript) => transcript.text),
     };
-  }, []);
+  }, [meeting.id, speakerNamesByMeeting]);
 
   const showPreflightError = useCallback((message: string) => {
     setSummaryError(message);
