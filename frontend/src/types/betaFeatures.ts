@@ -129,14 +129,14 @@ export function saveFeatureFlags(flags: FeatureFlags): void {
  * Human-readable feature names for UI display
  */
 export const BETA_FEATURE_NAMES: Record<keyof BetaFeatures, string> = {
-  importAndRetranscribe: 'Import Audio & Retranscribe',
+  importAndRetranscribe: 'Importar Áudio e Retranscrever',
 };
 
 /**
  * Feature descriptions for UI tooltips/help text
  */
 export const BETA_FEATURE_DESCRIPTIONS: Record<keyof BetaFeatures, string> = {
-  importAndRetranscribe: 'Import audio files to transcribe or retranscribe existing meetings with different language settings.',
+  importAndRetranscribe: 'Importe arquivos de áudio para transcrever ou retranscrever reuniões existentes com outras configurações de idioma.',
 };
 
 /**

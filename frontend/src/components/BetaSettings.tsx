@@ -23,7 +23,7 @@ export function BetaSettings() {
         <div className="text-sm text-yellow-800">
           <p className="font-medium">Recursos Beta</p>
           <p className="mt-1">
-            These features are still being tested. You may encounter issues, and we appreciate your feedback.
+            Estes recursos ainda estão em teste. Você pode encontrar problemas — seu feedback é bem-vindo.
           </p>
         </div>
       </div>
@@ -63,7 +63,7 @@ export function BetaSettings() {
       {/* Info Box */}
       <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
         <p className="text-sm text-blue-800">
-          <strong>Nota:</strong> When disabled, beta features will be hidden. Your existing meetings remain unaffected.
+          <strong>Nota:</strong> Quando desativados, os recursos beta ficam ocultos. Suas reuniões existentes não são afetadas.
         </p>
       </div>
     </div>

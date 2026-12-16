@@ -20,13 +20,13 @@ export function ConfirmationModal({ onConfirm, onCancel, text, isOpen }: Confirm
             onClick={onCancel}
             className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-md transition-colors"
           >
-            Cancel
+            Cancelar
           </button>
           <button
             onClick={onConfirm}
             className="px-4 py-2 bg-red-600 text-white hover:bg-red-700 rounded-md transition-colors"
           >
-            Delete
+            Excluir
           </button>
         </div>
       </div>

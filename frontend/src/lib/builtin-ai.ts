@@ -54,8 +54,8 @@ export function getStatusLabel(status: BuiltInModelStatus): string {
     case 'available': return 'Available';
     case 'downloading': return `Downloading ${status.progress}%`;
     case 'not_downloaded': return 'Não Baixado';
-    case 'corrupted': return 'Corrupted';
-    case 'error': return 'Error';
+    case 'corrupted': return 'Corrompido';
+    case 'error': return 'Erro';
     default: return 'Unknown';
   }
 }

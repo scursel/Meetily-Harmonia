@@ -76,12 +76,12 @@ export function About() {
                         {isChecking ? (
                             <>
                                 <Loader2 className="h-3 w-3 mr-2 animate-spin" />
-                                Checking...
+                                Verificando...
                             </>
                         ) : (
                             <>
                                 <CheckCircle2 className="h-3 w-3 mr-2" />
-                                Check for Updates
+                                Verificar Atualizações
                             </>
                         )}
                     </Button>
@@ -99,15 +99,15 @@ export function About() {
                 <div className="grid grid-cols-2 gap-2">
                     <div className="bg-gray-50 rounded p-3 hover:bg-gray-100 transition-colors">
                         <h3 className="font-bold text-sm text-gray-900 mb-1">Privacidade em primeiro lugar</h3>
-                        <p className="text-xs text-gray-600 leading-relaxed">Your data & AI processing workflow can now stay within your premise. No cloud, no leaks.</p>
+                        <p className="text-xs text-gray-600 leading-relaxed">Seus dados e o fluxo de processamento com IA podem ficar dentro da sua empresa. Sem nuvem, sem vazamentos.</p>
                     </div>
                     <div className="bg-gray-50 rounded p-3 hover:bg-gray-100 transition-colors">
                         <h3 className="font-bold text-sm text-gray-900 mb-1">Use Qualquer Modelo</h3>
-                        <p className="text-xs text-gray-600 leading-relaxed">Prefer local open-source model? Great. Want to plug in an external API? Also fine. No lock-in.</p>
+                        <p className="text-xs text-gray-600 leading-relaxed">Prefere modelo local open-source? Ótimo. Quer conectar uma API externa? Também pode. Sem aprisionamento.</p>
                     </div>
                     <div className="bg-gray-50 rounded p-3 hover:bg-gray-100 transition-colors">
                         <h3 className="font-bold text-sm text-gray-900 mb-1">Econômico</h3>
-                        <p className="text-xs text-gray-600 leading-relaxed">Avoid pay-per-minute bills by running models locally (or pay only for the calls you choose).</p>
+                        <p className="text-xs text-gray-600 leading-relaxed">Evite custos por minuto rodando modelos localmente (ou pague só pelas chamadas que você escolher).</p>
                     </div>
                     <div className="bg-gray-50 rounded p-3 hover:bg-gray-100 transition-colors">
                         <h3 className="font-bold text-sm text-gray-900 mb-1">Funciona em qualquer lugar</h3>
@@ -119,7 +119,7 @@ export function About() {
             {/* Coming Soon - Compact */}
             <div className="bg-blue-50 rounded p-3">
                 <p className="text-s text-blue-800">
-                    <span className="font-bold">Em breve:</span> A library of on-device AI agents-automating follow-ups, action tracking, and more.
+                    <span className="font-bold">Em breve:</span> Uma biblioteca de agentes de IA no dispositivo — automatizando acompanhamentos, tarefas e muito mais.
                 </p>
             </div>
 
@@ -127,20 +127,20 @@ export function About() {
             <div className="text-center space-y-2">
                 <h3 className="text-medium font-semibold text-gray-800">Pronto para levar seu negócio adiante?</h3>
                 <p className="text-s text-gray-600">
-                    If you're planning to build privacy-first custom AI agents or a fully tailored product for your <span className="font-bold">business</span>, we can help you build it.
+                    Se você está planejando criar agentes de IA personalizados com privacidade em primeiro lugar ou um produto totalmente sob medida para o seu <span className="font-bold">negócio</span>, podemos ajudar você a construí-lo.
                 </p>
                 <button
                     onClick={handleContactClick}
                     className="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded transition-colors duration-200 shadow-sm hover:shadow-md"
                 >
-                    Chat with the Zackriya team
+                    Conversar com a equipe da Zackriya
                 </button>
             </div>
 
             {/* Footer - Compact */}
             <div className="pt-2 border-t border-gray-200 text-center">
                 <p className="text-xs text-gray-400">
-                    Built by Zackriya Solutions
+                    Feito pela Zackriya Solutions
                 </p>
             </div>
             <AnalyticsConsentSwitch />

@@ -159,7 +159,7 @@ export default function AnalyticsConsentSwitch() {
         <div>
           <h3 className="text-base font-semibold text-gray-800 mb-2">Análises de Uso</h3>
           <p className="text-sm text-gray-600 mb-4">
-            Usage analytics is off by default. You can turn it on to share anonymous product and performance data; no personal content is collected.
+            As análises de uso estão desativadas por padrão. Você pode ativá-las para compartilhar dados anônimos de produto e desempenho; nenhum conteúdo pessoal é coletado.
           </p>
         </div>
 
@@ -224,13 +224,13 @@ export default function AnalyticsConsentSwitch() {
           <Info className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" />
           <div className="text-xs text-blue-700">
             <p className="mb-1">
-              Your meetings, transcripts, and recordings remain completely private and local.
+              Suas reuniões, transcrições e gravações permanecem totalmente privadas e locais.
             </p>
             <button
               onClick={handlePrivacyPolicyClick}
               className="text-blue-600 hover:text-blue-800 underline hover:no-underline"
             >
-              View Privacy Policy
+              Ver Política de Privacidade
             </button>
           </div>
         </div>

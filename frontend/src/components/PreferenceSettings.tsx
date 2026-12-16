@@ -163,7 +163,7 @@ export function PreferenceSettings() {
       <div className="bg-white rounded-lg border border-gray-200 p-6 shadow-sm">
         <h3 className="text-lg font-semibold text-gray-900 mb-4">Locais de Armazenamento</h3>
         <p className="text-sm text-gray-600 mb-6">
-          View and access where Meetily stores your data
+          Ver e acessar onde o Meetily guarda seus dados
         </p>
 
         <div className="space-y-4">
@@ -178,7 +178,7 @@ export function PreferenceSettings() {
               className="flex items-center gap-2 px-3 py-2 text-sm border border-gray-300 rounded-md hover:bg-gray-100 transition-colors"
             >
               <FolderOpen className="w-4 h-4" />
-              Open Folder
+              Abrir Pasta
             </button>
           </div> */}
 
@@ -193,7 +193,7 @@ export function PreferenceSettings() {
               className="flex items-center gap-2 px-3 py-2 text-sm border border-gray-300 rounded-md hover:bg-gray-100 transition-colors"
             >
               <FolderOpen className="w-4 h-4" />
-              Open Folder
+              Abrir Pasta
             </button>
           </div> */}
 
@@ -208,14 +208,14 @@ export function PreferenceSettings() {
               className="flex items-center gap-2 px-3 py-2 text-sm border border-gray-300 rounded-md hover:bg-gray-100 transition-colors"
             >
               <FolderOpen className="w-4 h-4" />
-              Open Folder
+              Abrir Pasta
             </button>
           </div>
         </div>
 
         <div className="mt-4 p-3 bg-blue-50 rounded-md">
           <p className="text-xs text-blue-800">
-            <strong>Nota:</strong> Database and models are stored together in your application data directory for unified management.
+            <strong>Nota:</strong> O banco de dados e os modelos ficam juntos no diretório de dados do aplicativo para gerenciamento unificado.
           </p>
         </div>
       </div>

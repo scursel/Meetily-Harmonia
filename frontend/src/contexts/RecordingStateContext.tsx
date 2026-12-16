@@ -291,7 +291,7 @@ export function RecordingStateProvider({ children }: { children: React.ReactNode
           console.log('[RecordingStateContext] mic-unavailable');
           // Fires at recording start, before isRecording flips true, so this
           // is intentionally NOT gated by isRecordingRef.
-          toast.error('No microphone available — recording system audio only.',
+          toast.error('Nenhum microfone disponível — gravando somente o áudio do sistema.',
             { duration: 8000 }
           );
         });

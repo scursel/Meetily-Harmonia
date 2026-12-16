@@ -201,7 +201,7 @@ export function LanguageSelection({
         {isParakeet && (
           <div className="p-2 bg-amber-50 border border-amber-200 rounded text-amber-800">
             <p className="font-medium">ℹ️ Parakeet Language Support</p>
-            <p className="mt-1 text-xs">Parakeet currently only supports automatic language detection. Manual language selection is not available. Use Whisper if you need to specify a particular language.</p>
+            <p className="mt-1 text-xs">O Parakeet atualmente só suporta detecção automática de idioma. A seleção manual não está disponível. Use o Whisper se precisar especificar um idioma.</p>
           </div>
         )}
 
@@ -219,12 +219,12 @@ export function LanguageSelection({
           {selectedLanguage === 'auto-translate' && (
             <div className="p-2 bg-blue-50 border border-blue-200 rounded text-blue-800">
               <p className="font-medium">🌐 Translation Mode Active</p>
-              <p className="mt-1">All audio will be automatically translated to English. Best for multilingual meetings where you need English output.</p>
+              <p className="mt-1">Todo o áudio será traduzido automaticamente para o inglês. Ideal para reuniões multilíngues em que você precisa da saída em inglês.</p>
             </div>
           )}
           {selectedLanguage !== 'auto' && selectedLanguage !== 'auto-translate' && (
             <p className="text-gray-600">
-              Transcription will be optimized for <strong>{selectedLanguageName}</strong>
+              A transcrição será otimizada para <strong>{selectedLanguageName}</strong>
             </p>
           )}
         </div>

@@ -735,7 +735,7 @@ export function ModelSettingsModal({
           description: 'Baixe e instale o Ollama antes de baixar modelos.',
           duration: 7000,
           action: {
-            label: 'Download',
+            label: 'Baixar',
             onClick: () => invoke('open_external_url', { url: 'https://ollama.com/download' })
           }
         });
@@ -948,7 +948,7 @@ export function ModelSettingsModal({
         {modelConfig.provider === 'custom-openai' && (
           <div className="space-y-4 border-t pt-4">
             <div>
-              <Label htmlFor="custom-endpoint">Endpoint URL *</Label>
+              <Label htmlFor="custom-endpoint">URL do Endpoint *</Label>
               <Input
                 id="custom-endpoint"
                 value={customOpenAIEndpoint}
@@ -957,12 +957,12 @@ export function ModelSettingsModal({
                 className="mt-1"
               />
               <p className="text-xs text-muted-foreground mt-1">
-                Base URL of the OpenAI-compatible API
+                URL base da API compatível com OpenAI
               </p>
             </div>
 
             <div>
-              <Label htmlFor="custom-model">Model Name *</Label>
+              <Label htmlFor="custom-model">Nome do Modelo *</Label>
               <Input
                 id="custom-model"
                 value={customOpenAIModel}
@@ -971,7 +971,7 @@ export function ModelSettingsModal({
                 className="mt-1"
               />
               <p className="text-xs text-muted-foreground mt-1">
-                Model identifier to use for requests
+                Identificador do modelo usado nas requisições
               </p>
             </div>
 
@@ -1058,12 +1058,12 @@ export function ModelSettingsModal({
               {isTestingConnection ? (
                 <>
                   <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                  Testing Connection...
+                  Testando Conexão...
                 </>
               ) : (
                 <>
                   <CheckCircle2 className="mr-2 h-4 w-4" />
-                  Test Connection
+                  Testar Conexão
                 </>
               )}
             </Button>
@@ -1170,7 +1170,7 @@ export function ModelSettingsModal({
                     {isLoadingOllama ? (
                       <>
                         <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                        Fetching...
+                        Buscando...
                       </>
                     ) : (
                       <>
@@ -1227,7 +1227,7 @@ export function ModelSettingsModal({
                   <div className="space-y-4">
                     <Alert className="border-orange-500 bg-orange-50">
                       <AlertDescription className="text-orange-800">
-                        Ollama is not installed or not running. Please download and install Ollama to use local models.
+                        Ollama não está instalado ou não está rodando. Baixe e instale o Ollama para usar modelos locais.
                       </AlertDescription>
                     </Alert>
                     <Button
@@ -1237,10 +1237,10 @@ export function ModelSettingsModal({
                       className="w-full bg-blue-600 hover:bg-blue-700"
                     >
                       <ExternalLink className="mr-2 h-4 w-4" />
-                      Download Ollama
+                      Baixar Ollama
                     </Button>
                     <div className="text-sm text-muted-foreground text-center">
-                      After installing Ollama, restart this application and click "Buscar Modelos" to continue.
+                      Após instalar o Ollama, reinicie o aplicativo e clique em "Buscar Modelos" para continuar.
                     </div>
                   </div>
                 ) : (
@@ -1265,12 +1265,12 @@ export function ModelSettingsModal({
                           {isDownloading('gemma3:1b') ? (
                             <>
                               <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                              Downloading gemma3:1b...
+                              Baixando gemma3:1b...
                             </>
                           ) : (
                             <>
                               <Download className="mr-2 h-4 w-4" />
-                              Download gemma3:1b (Recommended, ~800MB)
+                              Baixar gemma3:1b (Recomendado, ~800MB)
                             </>
                           )}
                         </Button>
@@ -1377,10 +1377,10 @@ export function ModelSettingsModal({
         <div className="flex items-center justify-between">
           <div className="flex-1">
             <Label htmlFor="auto-generate" className="text-base font-medium">
-              Auto-generate summaries
+              Gerar resumos automaticamente
             </Label>
             <p className="text-sm text-muted-foreground mt-1">
-              Automatically generate summary when opening meetings without one
+              Gerar resumo automaticamente ao abrir reuniões sem um
             </p>
           </div>
           <Switch

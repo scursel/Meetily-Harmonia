@@ -10,7 +10,7 @@ export function PermissionRow({ icon, title, description, status, isPending = fa
   const isChecking = isPending;
 
   const getButtonText = () => {
-    if (isChecking) return 'Checking...';
+    if (isChecking) return 'Verificando...';
     if (isDenied) return 'Abrir Configurações';
     return 'Enable';
   };
@@ -42,7 +42,7 @@ export function PermissionRow({ icon, title, description, status, isPending = fa
             {isAuthorized ? (
               <span className="text-green-600 flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                Access Granted
+                Acesso Concedido
               </span>
             ) : isDenied ? (
               <span className="text-red-500 flex items-center gap-1">

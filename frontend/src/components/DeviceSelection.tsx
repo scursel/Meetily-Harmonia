@@ -424,10 +424,10 @@ export function DeviceSelection({ selectedDevices, onDeviceChange, disabled = fa
         <p>• <strong>Microfone:</strong>Grava sua voz e o som ambiente</p>
         <p>• <strong>Áudio do Sistema:</strong>Grava o áudio do computador (músicas, chamadas etc.)</p>
         {isMonitoring && (
-          <p>• <strong>Níveis do Microfone:</strong> Green = good, Yellow = loud, Red = too loud</p>
+          <p>• <strong>Níveis do Microfone:</strong> Verde = bom, Amarelo = alto, Vermelho = alto demais</p>
         )}
         {!isMonitoring && inputDevices.length > 0 && (
-          <p>• <strong>Dica:</strong> Click "Testar Microfone" to check if your microphone is working</p>
+          <p>• <strong>Dica:</strong> Clique em "Testar Microfone" para verificar se seu microfone está funcionando</p>
         )}
       </div>
     </div>

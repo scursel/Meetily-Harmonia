@@ -157,7 +157,7 @@ export function SettingsModals({
               onClick={() => onClose('modelSettings')}
               className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
             >
-              Done
+              Concluído
             </button>
           </div>
         </div>
@@ -198,7 +198,7 @@ export function SettingsModals({
               }}
               className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
             >
-              Done
+              Concluído
             </button>
           </div>
         </div>
@@ -233,7 +233,7 @@ export function SettingsModals({
               onClick={() => onClose('languageSettings')}
               className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
             >
-              Done
+              Concluído
             </button>
           </div>
         </div>
@@ -292,7 +292,7 @@ export function SettingsModals({
               onClick={() => onClose('modelSelector')}
               className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500"
             >
-              {messages.modelSelector ? 'Cancel' : 'Done'}
+              {messages.modelSelector ? 'Cancelar' : 'Concluído'}
             </button>
           </div>
         </div>
@@ -310,7 +310,7 @@ export function SettingsModals({
               onClick={() => onClose('errorAlert')}
               className="ml-2 text-red-600 hover:text-red-800 underline"
             >
-              Dismiss
+              Dispensar
             </button>
           </AlertDescription>
         </Alert>
@@ -328,7 +328,7 @@ export function SettingsModals({
               onClick={() => onClose('chunkDropWarning')}
               className="ml-2 text-yellow-600 hover:text-yellow-800 underline"
             >
-              Dismiss
+              Dispensar
             </button>
           </AlertDescription>
         </Alert>

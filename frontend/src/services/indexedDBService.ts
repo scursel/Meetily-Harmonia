@@ -10,7 +10,7 @@ export interface MeetingMetadata {
   title: string;              // Meeting title
   startTime: number;          // Unix timestamp (ms)
   lastUpdated: number;        // Unix timestamp (ms)
-  transcriptCount: number;    // Number of transcript segments
+  transcriptCount: number;    // Número de segmentos de transcrição
   savedToSQLite: boolean;     // Flag: saved to backend DB
   folderPath?: string;        // Path to recording folder
 }

@@ -17,10 +17,10 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 
 // Tabs configuration (constant)
 const TABS = [
-  { value: 'general', label: 'General', icon: Settings2 },
-  { value: 'recording', label: 'Recordings', icon: Mic },
-  { value: 'Transcriptionmodels', label: 'Transcription', icon: DatabaseIcon },
-  { value: 'summaryModels', label: 'Summary', icon: SparkleIcon },
+  { value: 'general', label: 'Geral', icon: Settings2 },
+  { value: 'recording', label: 'Gravações', icon: Mic },
+  { value: 'Transcriptionmodels', label: 'Transcrição', icon: DatabaseIcon },
+  { value: 'summaryModels', label: 'Resumo', icon: SparkleIcon },
   { value: 'beta', label: 'Beta', icon: FlaskConical }
 ] as const;
 

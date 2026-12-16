@@ -32,10 +32,10 @@ export function EmptyStateSummary({
     >
       <FileQuestion className="w-16 h-16 text-gray-300 mb-4" />
       <h3 className="text-lg font-semibold text-gray-900 mb-2">
-        No Summary Generated Yet
+        Nenhum Resumo Gerado Ainda
       </h3>
       <p className="text-sm text-gray-500 mb-6 max-w-md">
-        Generate an AI-powered summary of your meeting transcript to get key points, action items, and decisions.
+        Gere um resumo com IA da sua transcrição para obter pontos principais, tarefas e decisões.
       </p>
 
       {error && (

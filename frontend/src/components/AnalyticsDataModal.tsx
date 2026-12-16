@@ -37,7 +37,7 @@ export default function AnalyticsDataModal({ isOpen, onClose, onConfirmDisable }
               <Info className="w-5 h-5 text-green-600 mt-0.5 flex-shrink-0" />
               <div className="text-sm text-green-800">
                 <p className="font-semibold mb-1">Sua Privacidade está Protegida</p>
-                <p>A análise está desativada por padrão. Se você ativá-la, coletamos<strong>somente dados de uso anônimos</strong>. No meeting content, names, file paths, or personal information is ever collected.</p>
+                <p>A análise está desativada por padrão. Se você ativá-la, coletamos<strong>somente dados de uso anônimos</strong>. Nenhum conteúdo de reuniões, nomes, caminhos ou informações pessoais é coletado.</p>
               </div>
             </div>
           </div>
@@ -50,9 +50,9 @@ export default function AnalyticsDataModal({ isOpen, onClose, onConfirmDisable }
             <div className="border border-gray-200 rounded-lg p-4">
               <h4 className="font-semibold text-gray-900 mb-2">1. Model Preferences</h4>
               <ul className="text-sm text-gray-700 space-y-1 ml-4">
-                <li>• Transcription model (e.g., "Whisper large-v3", "Parakeet")</li>
-                <li>• Summary model (e.g., "Llama 3.2", "Claude Sonnet")</li>
-                <li>• Model provider (e.g., "Local", "Ollama", "OpenRouter")</li>
+                <li>• Modelo de transcrição (ex.: "Whisper large-v3", "Parakeet")</li>
+                <li>• Modelo de resumo (ex.: "Llama 3.2", "Claude Sonnet")</li>
+                <li>• Provedor de modelo (ex.: "Local", "Ollama", "OpenRouter")</li>
               </ul>
               <p className="text-xs text-gray-500 mt-2 italic">Ajuda a entender quais modelos os usuários preferem</p>
             </div>
@@ -61,10 +61,10 @@ export default function AnalyticsDataModal({ isOpen, onClose, onConfirmDisable }
             <div className="border border-gray-200 rounded-lg p-4">
               <h4 className="font-semibold text-gray-900 mb-2">2. Anonymous Meeting Metrics</h4>
               <ul className="text-sm text-gray-700 space-y-1 ml-4">
-                <li>• Recording duration (e.g., "125 seconds")</li>
-                <li>• Pause duration (e.g., "5 seconds")</li>
-                <li>• Number of transcript segments</li>
-                <li>• Number of audio chunks processed</li>
+                <li>• Duração das gravações (ex.: "125 segundos")</li>
+                <li>• Duração das pausas (ex.: "5 segundos")</li>
+                <li>• Número de segmentos de transcrição</li>
+                <li>• Número de blocos de áudio processados</li>
               </ul>
               <p className="text-xs text-gray-500 mt-2 italic">Ajuda a otimizar o desempenho e entender padrões de uso</p>
             </div>
@@ -73,8 +73,8 @@ export default function AnalyticsDataModal({ isOpen, onClose, onConfirmDisable }
             <div className="border border-gray-200 rounded-lg p-4">
               <h4 className="font-semibold text-gray-900 mb-2">3. Device Types (Not Names)</h4>
               <ul className="text-sm text-gray-700 space-y-1 ml-4">
-                <li>• Microphone type: "Bluetooth" or "Wired" or "Unknown"</li>
-                <li>• System audio type: "Bluetooth" or "Wired" or "Unknown"</li>
+                <li>• Tipo de microfone: "Bluetooth", "Com Fio" ou "Desconhecido"</li>
+                <li>• Tipo de áudio do sistema: "Bluetooth", "Com Fio" ou "Desconhecido"</li>
               </ul>
               <p className="text-xs text-gray-500 mt-2 italic">Ajuda a melhorar a compatibilidade, NÃO os nomes reais dos dispositivos</p>
             </div>
@@ -83,10 +83,10 @@ export default function AnalyticsDataModal({ isOpen, onClose, onConfirmDisable }
             <div className="border border-gray-200 rounded-lg p-4">
               <h4 className="font-semibold text-gray-900 mb-2">4. App Usage Patterns</h4>
               <ul className="text-sm text-gray-700 space-y-1 ml-4">
-                <li>• App started/stopped events</li>
-                <li>• Session duration</li>
-                <li>• Feature usage (e.g., "settings changed")</li>
-                <li>• Error occurrences (helps us fix bugs)</li>
+                <li>• Eventos de abertura/fechamento do app</li>
+                <li>• Duração da sessão</li>
+                <li>• Uso de recursos (ex.: "configurações alteradas")</li>
+                <li>• Ocorrências de erro (ajuda a corrigir bugs)</li>
               </ul>
               <p className="text-xs text-gray-500 mt-2 italic">Ajuda a melhorar a experiência</p>
             </div>
@@ -95,9 +95,9 @@ export default function AnalyticsDataModal({ isOpen, onClose, onConfirmDisable }
             <div className="border border-gray-200 rounded-lg p-4">
               <h4 className="font-semibold text-gray-900 mb-2">5. Platform Information</h4>
               <ul className="text-sm text-gray-700 space-y-1 ml-4">
-                <li>• Operating system (e.g., "macOS", "Windows")</li>
-                <li>• App version (automatically included in all events)</li>
-                <li>• Architecture (e.g., "x86_64", "aarch64")</li>
+                <li>• Sistema operacional (ex.: "macOS", "Windows")</li>
+                <li>• Versão do app (incluída automaticamente em todos os eventos)</li>
+                <li>• Arquitetura (ex.: "x86_64", "aarch64")</li>
               </ul>
               <p className="text-xs text-gray-500 mt-2 italic">Ajuda a priorizar o suporte a plataformas</p>
             </div>
@@ -107,13 +107,13 @@ export default function AnalyticsDataModal({ isOpen, onClose, onConfirmDisable }
           <div className="bg-red-50 border border-red-200 rounded-lg p-4">
             <h4 className="font-semibold text-red-900 mb-2">O que NÃO Coletamos:</h4>
             <ul className="text-sm text-red-800 space-y-1 ml-4">
-              <li>• ❌ Meeting names or titles</li>
-              <li>• ❌ File names, file paths, or meeting folders</li>
-              <li>• ❌ Meeting transcripts or content</li>
-              <li>• ❌ Audio recordings</li>
-              <li>• ❌ Device names (only types: Bluetooth/Wired)</li>
-              <li>• ❌ Personal information</li>
-              <li>• ❌ Any identifiable data</li>
+              <li>• ❌ Nomes ou títulos de reuniões</li>
+              <li>• ❌ Nomes de arquivos, caminhos ou pastas de reuniões</li>
+              <li>• ❌ Transcrições ou conteúdo das reuniões</li>
+              <li>• ❌ Gravações de áudio</li>
+              <li>• ❌ Nomes de dispositivos (apenas tipos: Bluetooth/Com Fio)</li>
+              <li>• ❌ Informações pessoais</li>
+              <li>• ❌ Qualquer dado identificável</li>
             </ul>
           </div>
 
@@ -144,13 +144,13 @@ export default function AnalyticsDataModal({ isOpen, onClose, onConfirmDisable }
             onClick={onClose}
             className="px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 transition-colors"
           >
-            Keep Analytics Enabled
+            Manter Análises Ativadas
           </button>
           <button
             onClick={onConfirmDisable}
             className="px-4 py-2 text-white bg-red-600 rounded-md hover:bg-red-700 transition-colors"
           >
-            Confirm: Disable Analytics
+            Confirmar: Desativar Análises
           </button>
         </div>
       </div>

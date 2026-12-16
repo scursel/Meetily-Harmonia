@@ -264,12 +264,12 @@ export function BuiltInModelManager({
     );
   }
 
-  // Only show "no models" message after fetch has completed
+  // Only show "nenhum modelo" message after fetch has completed
   if (hasFetched && models.length === 0) {
     return (
       <Alert>
         <AlertDescription>
-          No models found. Download a model to get started with Built-in AI.
+          Nenhum modelo encontrado. Baixe um modelo para começar com a IA Integrada.
         </AlertDescription>
       </Alert>
     );
@@ -326,7 +326,7 @@ export function BuiltInModelManager({
                           <span className="h-2 w-2 rounded-full bg-green-600"></span>Pronto</span>
                         {selectedModel === model.name && (
                           <span className="shrink-0 rounded bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">
-                            Selected
+                            Selecionado
                           </span>
                         )}
                       </>
@@ -334,12 +334,12 @@ export function BuiltInModelManager({
                     {isCorrupted && (
                       <span className="flex shrink-0 items-center gap-1 rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">
                         <BadgeAlert className="h-3 w-3" />
-                        Corrupted
+                        Corrompido
                       </span>
                     )}
                     {isError && (
                       <span className="shrink-0 rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">
-                        Error
+                        Erro
                       </span>
                     )}
                   </div>
@@ -357,7 +357,7 @@ export function BuiltInModelManager({
                       }}
                     >
                       <Download className="mr-2 h-4 w-4" />
-                      Download
+                      Baixar
                     </Button>
                   )}
                   {/* Downloading - Show Cancel button */}
@@ -371,7 +371,7 @@ export function BuiltInModelManager({
                         cancelDownload(model.name);
                       }}
                     >
-                      Cancel
+                      Cancelar
                     </Button>
                   )}
                   {/* Error - Show Retry button */}
@@ -386,7 +386,7 @@ export function BuiltInModelManager({
                       }}
                     >
                       <RefreshCw className="mr-2 h-4 w-4" />
-                      Retry
+                      Tentar de Novo
                     </Button>
                   )}
                   {/* Corrupted - Show both Retry and Delete buttons */}
@@ -401,7 +401,7 @@ export function BuiltInModelManager({
                         }}
                       >
                         <RefreshCw className="mr-2 h-4 w-4" />
-                        Retry
+                        Tentar de Novo
                       </Button>
                       <Button
                         variant="outline"
@@ -412,7 +412,7 @@ export function BuiltInModelManager({
                         }}
                       >
                         <Trash2 className="mr-2 h-4 w-4" />
-                        Delete
+                        Excluir
                       </Button>
                     </>
                   )}

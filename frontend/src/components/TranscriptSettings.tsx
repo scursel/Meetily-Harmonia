@@ -128,7 +128,7 @@ export function TranscriptSettings({ transcriptModelConfig, setTranscriptModelCo
                     </div>
                     <div>
                         <Label className="block text-sm font-medium text-gray-700 mb-1">
-                            Transcript Model
+                            Modelo de Transcrição
                         </Label>
                         <div className="flex space-x-2 mx-1">
                             <Select
@@ -145,9 +145,9 @@ export function TranscriptSettings({ transcriptModelConfig, setTranscriptModelCo
                                     <SelectValue placeholder="Selecionar provedor" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="parakeet">⚡ Parakeet (Recommended - Real-time / Accurate)</SelectItem>
-                                    <SelectItem value="localWhisper">🏠 Local Whisper (High Accuracy)</SelectItem>
-                                    {/* <SelectItem value="deepgram">☁️ Deepgram (Backup)</SelectItem>
+                                    <SelectItem value="parakeet">⚡ Parakeet (Recomendado - Tempo Real / Preciso)</SelectItem>
+                                    <SelectItem value="localWhisper">🏠 Whisper Local (Alta Precisão)</SelectItem>
+                                    {/* <SelectItem value="deepgram">☁️ Deepgram (Reserva)</SelectItem>
                                     <SelectItem value="elevenLabs">☁️ ElevenLabs</SelectItem>
                                     <SelectItem value="groq">☁️ Groq</SelectItem>
                                     <SelectItem value="openai">☁️ OpenAI</SelectItem> */}

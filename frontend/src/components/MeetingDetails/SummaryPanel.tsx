@@ -158,7 +158,7 @@ export function SummaryPanel({
             setSummaryLangStorage(saved.storage);
             if (saved.storage === 'local_fallback') {
               toast.info('Idioma do resumo salvo neste dispositivo', {
-                description: 'This meeting has no recording folder, so the preference cannot be written to meeting metadata.',
+                description: 'Esta reunião não tem pasta de gravação, então a preferência não pode ser gravada nos metadados.',
               });
             }
             if (request.language) {

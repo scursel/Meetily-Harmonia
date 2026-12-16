@@ -56,7 +56,7 @@ export function WelcomeStep() {
             onClick={goNext}
             className="w-full h-11 bg-gray-900 hover:bg-gray-800 text-white"
           >
-            Get Started
+            Começar
           </Button>
           <p className="text-xs text-center text-gray-500">Leva menos de 3 minutos</p>
         </div>

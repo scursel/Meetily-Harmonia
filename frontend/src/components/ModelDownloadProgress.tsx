@@ -44,7 +44,7 @@ export function ModelDownloadProgress({ status, modelName, onCancel }: ModelDown
       
       {isCompleted && (
         <div className="mt-2 text-xs text-green-700">
-          ✓ Download completed, loading model...
+          ✓ Download concluído, carregando modelo...
         </div>
       )}
     </div>
@@ -122,7 +122,7 @@ export function DownloadSummary({ totalModels, downloadedModels, totalSizeMb }: 
       </div>
       {downloadedModels > 0 && (
         <div className="mt-1 text-xs text-green-600">
-          ✓ Models run locally - no internet required for transcription
+          ✓ Modelos rodam localmente - sem internet para transcrever
         </div>
       )}
     </div>
