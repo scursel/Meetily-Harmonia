@@ -37,6 +37,23 @@ interface SidebarItem {
   title: string;
   type: 'folder' | 'file';
   children?: SidebarItem[];
+  createdAt?: string;
+  folderPath?: string | null;
+}
+
+function formatRecordingDate(iso?: string): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (isNaN(date.getTime())) return iso;
+  const day = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }).format(date);
+  const time = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(date);
+  return `${day} · ${time}`;
+}
+
+function recordingNameFromPath(folderPath?: string | null): string | null {
+  if (!folderPath) return null;
+  const base = folderPath.replace(/[\\/]+$/, '').split(/[\\/]/).pop();
+  return base || null;
 }
 
 const Sidebar: React.FC = () => {
@@ -641,6 +658,15 @@ const Sidebar: React.FC = () => {
                   </div>
                 )}
               </div>
+
+              {/* Recording date + recording name, small under the title */}
+              {isMeetingItem && (item.createdAt || item.folderPath) && (
+                <div className="ml-8 mt-0.5 text-[11px] leading-tight text-gray-400 truncate">
+                  {[formatRecordingDate(item.createdAt), recordingNameFromPath(item.folderPath)]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>
+              )}
 
               {/* Show transcript match snippet if available */}
               {hasTranscriptMatch && (
