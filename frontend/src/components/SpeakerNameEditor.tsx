@@ -48,9 +48,11 @@ export function SpeakerNameEditor({
   }, [open, meetingId]);
 
   const handleNameChange = (speakerId: string, newName: string) => {
+    // Store exactly what was typed (even empty) so the field can be cleared;
+    // trimming/fallback happen on save/display, not per keystroke.
     setLocalMapping(prev => ({
       ...prev,
-      [speakerId]: newName.trim() || `Falante ${getSpeakerNumber(speakerId)}`,
+      [speakerId]: newName,
     }));
   };
 
@@ -66,8 +68,15 @@ export function SpeakerNameEditor({
   };
 
   const handleSave = () => {
-    // Names belong to this meeting only (labels repeat every recording)
-    updateSpeakerNamesForMeeting(meetingId, localMapping);
+    // Names belong to this meeting only (labels repeat every recording).
+    // Persist trimmed names; empty entries are dropped so display falls
+    // back to "Falante N" everywhere else.
+    const cleaned: SpeakerNamesMapping = {};
+    for (const [speakerId, name] of Object.entries(localMapping)) {
+      const trimmed = name.trim();
+      if (trimmed) cleaned[speakerId] = trimmed;
+    }
+    updateSpeakerNamesForMeeting(meetingId, cleaned);
     onOpenChange(false);
   };
 
@@ -196,7 +205,7 @@ export function SpeakerNameEditor({
           </p>
 
           {detectedSpeakers.map((speakerId) => {
-            const currentName = localMapping[speakerId] || getDefaultName(speakerId);
+            const currentName = localMapping[speakerId] ?? getDefaultName(speakerId);
             const colorClass = getColorForSpeaker(speakerId);
 
             return (
