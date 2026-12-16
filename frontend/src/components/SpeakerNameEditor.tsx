@@ -4,8 +4,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { X, Volume2, Square } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Volume2, Square, RotateCcw, Users } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { SpeakerNamesMapping } from '@/types';
 import { useConfig } from '@/contexts/ConfigContext';
@@ -223,11 +223,7 @@ export function SpeakerNameEditor({
   };
 
   const handleReset = () => {
-    const resetMapping: SpeakerNamesMapping = {};
-    detectedSpeakers.forEach(speaker => {
-      resetMapping[speaker] = getDefaultName(speaker);
-    });
-    setLocalMapping(resetMapping);
+    setLocalMapping({});
   };
 
   const getColorForSpeaker = (speakerId: string): string => {
@@ -240,33 +236,36 @@ export function SpeakerNameEditor({
       'bg-cyan-100 text-cyan-800 border-cyan-200',
     ];
     const n = getSpeakerNumber(speakerId);
-    return isNaN(n) 
-      ? 'bg-gray-100 text-gray-800 border-gray-200' 
+    return n <= 0
+      ? 'bg-slate-100 text-slate-700 border-slate-200'
       : palettes[(n - 1) % palettes.length];
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl w-full max-h-[80vh] overflow-hidden flex flex-col">
-        <div className="flex justify-between items-center pb-4 border-b">
-          <DialogHeader>
-            <DialogTitle className="text-xl">Editar Nomes dos Falantes</DialogTitle>
-          </DialogHeader>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onOpenChange(false)}
-            className="h-8 w-8 p-0"
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
+      <DialogContent
+        hideCloseButton={false}
+        className="max-w-2xl w-[calc(100%-2rem)] max-h-[82vh] overflow-hidden flex flex-col p-0 gap-0 rounded-xl"
+      >
+        <DialogHeader className="shrink-0 px-6 pt-5 pb-4 border-b border-slate-100 pr-16">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+              <Users className="h-4 w-4" />
+            </div>
+            <div>
+              <DialogTitle className="text-xl leading-tight">Editar nomes dos falantes</DialogTitle>
+              <DialogDescription className="mt-1 text-sm text-slate-500">
+                Personalize como cada voz aparece nas transcrições.
+              </DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto py-4">
-          <p className="text-sm text-gray-600 mb-4">
+        <div className="flex-1 overflow-y-auto px-6 py-5 custom-scrollbar">
+          <p className="text-sm text-slate-600 mb-5">
             Personalize os nomes dos falantes detectados na transcrição. O sistema identificou{' '}
-            <span className="font-semibold">{detectedSpeakers.length}</span> falante(s).
+            <span className="font-semibold text-slate-900">{detectedSpeakers.length}</span> falante(s).
           </p>
 
           {detectedSpeakers.map((speakerId) => {
@@ -275,22 +274,23 @@ export function SpeakerNameEditor({
             const samplePick = pickSampleWindow(segments, speakerId);
 
             return (
-              <div key={speakerId} className="mb-4">
-                <Label className={`inline-flex items-center text-sm font-semibold px-2 py-0.5 rounded-full border mb-2 ${colorClass}`}>
+              <div key={speakerId} className="mb-3 rounded-xl border border-slate-200 bg-slate-50/50 p-3">
+                <Label htmlFor={`speaker-name-${speakerId}`} className={`inline-flex items-center text-xs font-semibold px-2 py-1 rounded-full border mb-2 ${colorClass}`}>
                   {getSpeakerNumber(speakerId) > 0 ? `Falante ${getSpeakerNumber(speakerId)}` : speakerId}
                 </Label>
                 <div className="flex items-center gap-2">
                   <Input
+                    id={`speaker-name-${speakerId}`}
                     value={currentName}
                     onChange={(e) => handleNameChange(speakerId, e.target.value)}
                     placeholder="Digite o nome..."
-                    className="flex-1"
+                    className="flex-1 h-10 bg-white"
                   />
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-9 w-9 p-0 shrink-0"
+                    className="h-10 w-10 p-0 shrink-0 bg-white"
                     onClick={() => playSample(speakerId)}
                     disabled={!meetingFolderPath || !samplePick}
                     title={
@@ -314,7 +314,7 @@ export function SpeakerNameEditor({
           })}
 
           {detectedSpeakers.length === 0 && (
-            <div className="text-center py-8 text-gray-500">
+            <div className="text-center py-8 text-slate-500">
               <p>Nenhum falante detectado ainda.</p>
               <p className="text-sm mt-2">Os nomes aparecerão automaticamente quando a diarização identificar os falantes.</p>
             </div>
@@ -322,12 +322,14 @@ export function SpeakerNameEditor({
         </div>
 
         {/* Footer */}
-        <DialogFooter className="border-t pt-4 flex gap-3">
+        <DialogFooter className="shrink-0 border-t border-slate-100 bg-slate-50/70 px-6 py-4 flex gap-3">
           <Button
             variant="outline"
             onClick={handleReset}
+            className="bg-white"
             disabled={Object.keys(localMapping).length === 0}
           >
+            <RotateCcw className="h-4 w-4 mr-2" />
             Restaurar Padrões
           </Button>
           <Button onClick={handleSave} disabled={detectedSpeakers.length === 0}>
