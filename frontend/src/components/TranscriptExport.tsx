@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
@@ -30,6 +31,52 @@ export function TranscriptExport({
   const [isExporting, setIsExporting] = useState(false);
   const { getSpeakerDisplayName } = useSpeakerNames(meetingId);
 
+  // The `transcripts` prop only holds the pages loaded so far (100 at a time,
+  // more as the user scrolls). Exporting from it would truncate the file, so
+  // fetch the full transcript for this meeting when the dialog opens.
+  const [allTranscripts, setAllTranscripts] = useState<Transcript[] | null>(null);
+  const [isLoadingAll, setIsLoadingAll] = useState(false);
+
+  const fetchAllForExport = async (): Promise<Transcript[]> => {
+    if (!meetingId) return transcripts;
+    try {
+      const first = await invoke<{ transcripts: Transcript[]; total_count: number }>(
+        'api_get_meeting_transcripts',
+        { meetingId, limit: 1, offset: 0 }
+      );
+      if (!first.total_count) return transcripts;
+      const all = await invoke<{ transcripts: Transcript[] }>(
+        'api_get_meeting_transcripts',
+        { meetingId, limit: first.total_count, offset: 0 }
+      );
+      return all.transcripts?.length ? all.transcripts : transcripts;
+    } catch (error) {
+      console.error('Failed to fetch full transcript for export, using loaded segments:', error);
+      return transcripts;
+    }
+  };
+
+  useEffect(() => {
+    if (!open || !meetingId) {
+      setAllTranscripts(null);
+      setIsLoadingAll(false);
+      return;
+    }
+    let cancelled = false;
+    setIsLoadingAll(true);
+    fetchAllForExport()
+      .then((full) => {
+        if (!cancelled) setAllTranscripts(full);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingAll(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, meetingId]);
+
   // Format seconds from the start of the recording as [MM:SS]
   const formatRecordingTime = (seconds: number | undefined): string => {
     if (seconds === undefined) return '[--:--]';
@@ -39,7 +86,7 @@ export function TranscriptExport({
     return `[${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}]`;
   };
 
-  const generateMarkdown = (): string => {
+  const generateMarkdown = (sourceTranscripts: Transcript[] = allTranscripts ?? transcripts): string => {
     const date = new Date().toLocaleDateString('pt-BR', {
       year: 'numeric',
       month: 'long',
@@ -55,7 +102,7 @@ export function TranscriptExport({
     // Group by speaker
     const groupedBySpeaker: Record<string, Transcript[]> = {};
     
-    transcripts.forEach(segment => {
+    sourceTranscripts.forEach(segment => {
       const speakerId = segment.speaker || 'unknown';
       if (!groupedBySpeaker[speakerId]) {
         groupedBySpeaker[speakerId] = [];
@@ -137,8 +184,8 @@ export function TranscriptExport({
   const handleExport = async () => {
     setIsExporting(true);
     try {
-      // Direct export without callback
-      downloadFile(generateMarkdown(), `${meetingTitle || 'transcricao'}_${new Date().toISOString().split('T')[0]}.md`);
+      const sourceTranscripts = allTranscripts ?? (await fetchAllForExport());
+      downloadFile(generateMarkdown(sourceTranscripts), `${meetingTitle || 'transcricao'}_${new Date().toISOString().split('T')[0]}.md`);
       onOpenChange(false);
     } catch (error) {
       console.error('Error exporting transcript:', error);
@@ -193,11 +240,11 @@ export function TranscriptExport({
           </Button>
           <Button 
             onClick={handleExport}
-            disabled={isExporting || transcripts.length === 0}
+            disabled={isExporting || isLoadingAll || transcripts.length === 0}
             className="bg-blue-600 hover:bg-blue-700"
           >
             <Download className="mr-2 h-4 w-4" />
-            {isExporting ? 'Exportando...' : 'Baixar Arquivo MD'}
+            {isExporting || isLoadingAll ? 'Exportando...' : 'Baixar Arquivo MD'}
           </Button>
         </DialogFooter>
       </DialogContent>
