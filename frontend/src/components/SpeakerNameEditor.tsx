@@ -14,6 +14,84 @@ export interface SpeakerSampleSegment {
   speaker?: string | null;
   audio_start_time?: number | null;
   audio_end_time?: number | null;
+  duration?: number | null;
+  text?: string | null;
+  words?: Array<{ word?: string; start?: number; end?: number }> | null;
+}
+
+function segmentWordCount(seg: SpeakerSampleSegment): number {
+  if (seg.words && seg.words.length > 0) return seg.words.length;
+  const text = (seg.text ?? '').trim();
+  return text ? text.split(/\s+/).length : 0;
+}
+
+/**
+ * Picks where to sample this speaker's voice from: the segment where they
+ * demonstrably spoke the most (word count first, duration as tiebreak),
+ * starting at their first word — not merely the longest segment, which can
+ * be mostly silence or a mumbled interjection attributed to them.
+ */
+export function pickSampleWindow(
+  segments: SpeakerSampleSegment[],
+  speakerId: string
+): { startSecs: number; fetchSecs: number } | null {
+  const candidates = segments
+    .filter((seg) => seg.speaker === speakerId && seg.audio_start_time != null)
+    .map((seg) => {
+      const segStart = seg.audio_start_time as number;
+      const segEnd =
+        seg.audio_end_time ?? (seg.duration != null ? segStart + seg.duration : undefined);
+      const firstWord = seg.words?.find((w) => typeof w.start === 'number')?.start;
+      const clipStart = firstWord ?? segStart;
+      const span = Math.max(0, (segEnd ?? clipStart + 15) - clipStart);
+      return { clipStart, span, wordCount: segmentWordCount(seg) };
+    })
+    .filter((c) => c.span > 0 || c.wordCount > 0);
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => b.wordCount - a.wordCount || b.span - a.span);
+  const chosen =
+    candidates.find((c) => c.wordCount >= 5 && c.span >= 1.5) ?? candidates[0];
+  return {
+    startSecs: chosen.clipStart,
+    fetchSecs: Math.min(Math.max(chosen.span, 1.5), 15),
+  };
+}
+
+/** Loudest continuous window (default 3s) inside a decoded clip, by RMS energy. */
+export function findLoudestWindow(
+  buffer: AudioBuffer,
+  windowSecs = 3
+): { offset: number; length: number } {
+  const data = buffer.getChannelData(0);
+  const sr = buffer.sampleRate;
+  const winSamples = Math.floor(sr * windowSecs);
+  if (data.length <= winSamples) return { offset: 0, length: buffer.duration };
+
+  const hop = Math.max(1, Math.floor(sr * 0.25));
+  const blockCount = Math.floor(data.length / hop);
+  const energies = new Float64Array(blockCount);
+  for (let b = 0; b < blockCount; b++) {
+    let sum = 0;
+    const from = b * hop;
+    const to = Math.min(from + hop, data.length);
+    for (let i = from; i < to; i++) sum += data[i] * data[i];
+    energies[b] = sum;
+  }
+  const winBlocks = Math.max(1, Math.round(winSamples / hop));
+  let bestIdx = 0;
+  let bestEnergy = -1;
+  let running = 0;
+  for (let b = 0; b < blockCount; b++) {
+    running += energies[b];
+    if (b >= winBlocks) running -= energies[b - winBlocks];
+    if (b >= winBlocks - 1 && running > bestEnergy) {
+      bestEnergy = running;
+      bestIdx = b - winBlocks + 1;
+    }
+  }
+  const offset = (bestIdx * hop) / sr;
+  return { offset, length: Math.min(windowSecs, buffer.duration - offset) };
 }
 
 interface SpeakerNameEditorProps {
@@ -103,42 +181,28 @@ export function SpeakerNameEditor({
     audioCtxRef.current?.close().catch(() => {});
   }, [stopSample]);
 
-  const bestSegmentForSpeaker = useCallback((speakerId: string) => {
-    let best: SpeakerSampleSegment | null = null;
-    let bestDur = -1;
-    for (const seg of segments) {
-      if (seg.speaker !== speakerId || seg.audio_start_time == null) continue;
-      const dur = (seg.audio_end_time ?? seg.audio_start_time + 3) - seg.audio_start_time;
-      if (dur > bestDur) {
-        bestDur = dur;
-        best = seg;
-      }
-    }
-    return best;
-  }, [segments]);
-
   const playSample = async (speakerId: string) => {
     if (playingSpeaker === speakerId) {
       stopSample();
       return;
     }
-    const seg = bestSegmentForSpeaker(speakerId);
-    if (!seg || !meetingFolderPath || seg.audio_start_time == null) return;
+    const pick = pickSampleWindow(segments, speakerId);
+    if (!pick || !meetingFolderPath) return;
     stopSample();
     setSampleError(null);
     setPlayingSpeaker(speakerId);
     try {
-      const segDur = (seg.audio_end_time ?? seg.audio_start_time + 4) - seg.audio_start_time;
       const bytes = await invoke<number[]>('read_audio_clip', {
         filePath: meetingFolderPath,
-        startSecs: seg.audio_start_time,
-        durationSecs: Math.min(Math.max(segDur, 2), 6),
+        startSecs: pick.startSecs,
+        durationSecs: pick.fetchSecs,
       });
       const Ctx = window.AudioContext || (window as any).webkitAudioContext;
       if (!audioCtxRef.current) audioCtxRef.current = new Ctx();
       const ctx = audioCtxRef.current;
       if (ctx.state === 'suspended') await ctx.resume();
       const buffer = await ctx.decodeAudioData(new Uint8Array(bytes).buffer);
+      const { offset, length } = findLoudestWindow(buffer);
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(ctx.destination);
@@ -149,7 +213,8 @@ export function SpeakerNameEditor({
         }
       };
       sourceRef.current = source;
-      source.start();
+      source.start(0, offset);
+      source.stop(ctx.currentTime + length + 0.05);
     } catch (error) {
       console.error('Failed to play speaker sample:', error);
       setSampleError(speakerId);
@@ -207,6 +272,7 @@ export function SpeakerNameEditor({
           {detectedSpeakers.map((speakerId) => {
             const currentName = localMapping[speakerId] ?? getDefaultName(speakerId);
             const colorClass = getColorForSpeaker(speakerId);
+            const samplePick = pickSampleWindow(segments, speakerId);
 
             return (
               <div key={speakerId} className="mb-4">
@@ -226,11 +292,11 @@ export function SpeakerNameEditor({
                     size="sm"
                     className="h-9 w-9 p-0 shrink-0"
                     onClick={() => playSample(speakerId)}
-                    disabled={!meetingFolderPath || !bestSegmentForSpeaker(speakerId)}
+                    disabled={!meetingFolderPath || !samplePick}
                     title={
                       !meetingFolderPath
                         ? 'Áudio da reunião indisponível para amostra'
-                        : !bestSegmentForSpeaker(speakerId)
+                        : !samplePick
                           ? 'Sem trecho com tempo para este falante'
                           : playingSpeaker === speakerId
                             ? 'Parar amostra'
