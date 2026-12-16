@@ -1,34 +1,51 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { X } from 'lucide-react';
+import { X, Volume2, Square } from 'lucide-react';
+import { invoke } from '@tauri-apps/api/core';
 import { SpeakerNamesMapping } from '@/types';
 import { useConfig } from '@/contexts/ConfigContext';
+
+export interface SpeakerSampleSegment {
+  speaker?: string | null;
+  audio_start_time?: number | null;
+  audio_end_time?: number | null;
+}
 
 interface SpeakerNameEditorProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   detectedSpeakers: string[]; // List of unique speakers from transcripts
+  meetingId?: string | null; // names are scoped to this meeting
+  meetingFolderPath?: string | null; // enables voice samples
+  segments?: SpeakerSampleSegment[]; // timed segments for voice samples
 }
 
 export function SpeakerNameEditor({
   open,
   onOpenChange,
   detectedSpeakers,
+  meetingId,
+  meetingFolderPath,
+  segments = [],
 }: SpeakerNameEditorProps) {
-  const { speakerNamesMapping, updateSpeakerNamesMapping } = useConfig();
-  const [localMapping, setLocalMapping] = useState<SpeakerNamesMapping>(speakerNamesMapping);
+  const { speakerNamesByMeeting, updateSpeakerNamesForMeeting } = useConfig();
+  const savedForMeeting: SpeakerNamesMapping = meetingId
+    ? (speakerNamesByMeeting[meetingId] ?? {})
+    : {};
+  const [localMapping, setLocalMapping] = useState<SpeakerNamesMapping>(savedForMeeting);
 
   useEffect(() => {
-    // Sync local state when open or detected speakers change
+    // Sync local state when the dialog opens for a meeting
     if (open) {
-      setLocalMapping(speakerNamesMapping);
+      setLocalMapping(meetingId ? (speakerNamesByMeeting[meetingId] ?? {}) : {});
     }
-  }, [open, speakerNamesMapping]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, meetingId]);
 
   const handleNameChange = (speakerId: string, newName: string) => {
     setLocalMapping(prev => ({
@@ -49,9 +66,86 @@ export function SpeakerNameEditor({
   };
 
   const handleSave = () => {
-    // Save to context which updates localStorage and triggers re-renders
-    updateSpeakerNamesMapping(localMapping);
+    // Names belong to this meeting only (labels repeat every recording)
+    updateSpeakerNamesForMeeting(meetingId, localMapping);
     onOpenChange(false);
+  };
+
+  // --- Voice sample playback (hear who a label actually is) ---
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const sourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const [playingSpeaker, setPlayingSpeaker] = useState<string | null>(null);
+  const [sampleError, setSampleError] = useState<string | null>(null);
+
+  const stopSample = useCallback(() => {
+    if (sourceRef.current) {
+      try { sourceRef.current.stop(); } catch { /* already stopped */ }
+      sourceRef.current = null;
+    }
+    setPlayingSpeaker(null);
+  }, []);
+
+  useEffect(() => {
+    if (!open) stopSample();
+  }, [open, stopSample]);
+
+  useEffect(() => () => {
+    stopSample();
+    audioCtxRef.current?.close().catch(() => {});
+  }, [stopSample]);
+
+  const bestSegmentForSpeaker = useCallback((speakerId: string) => {
+    let best: SpeakerSampleSegment | null = null;
+    let bestDur = -1;
+    for (const seg of segments) {
+      if (seg.speaker !== speakerId || seg.audio_start_time == null) continue;
+      const dur = (seg.audio_end_time ?? seg.audio_start_time + 3) - seg.audio_start_time;
+      if (dur > bestDur) {
+        bestDur = dur;
+        best = seg;
+      }
+    }
+    return best;
+  }, [segments]);
+
+  const playSample = async (speakerId: string) => {
+    if (playingSpeaker === speakerId) {
+      stopSample();
+      return;
+    }
+    const seg = bestSegmentForSpeaker(speakerId);
+    if (!seg || !meetingFolderPath || seg.audio_start_time == null) return;
+    stopSample();
+    setSampleError(null);
+    setPlayingSpeaker(speakerId);
+    try {
+      const segDur = (seg.audio_end_time ?? seg.audio_start_time + 4) - seg.audio_start_time;
+      const bytes = await invoke<number[]>('read_audio_clip', {
+        filePath: meetingFolderPath,
+        startSecs: seg.audio_start_time,
+        durationSecs: Math.min(Math.max(segDur, 2), 6),
+      });
+      const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!audioCtxRef.current) audioCtxRef.current = new Ctx();
+      const ctx = audioCtxRef.current;
+      if (ctx.state === 'suspended') await ctx.resume();
+      const buffer = await ctx.decodeAudioData(new Uint8Array(bytes).buffer);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.onended = () => {
+        if (sourceRef.current === source) {
+          sourceRef.current = null;
+          setPlayingSpeaker(null);
+        }
+      };
+      sourceRef.current = source;
+      source.start();
+    } catch (error) {
+      console.error('Failed to play speaker sample:', error);
+      setSampleError(speakerId);
+      setPlayingSpeaker(null);
+    }
   };
 
   const handleReset = () => {
@@ -110,12 +204,36 @@ export function SpeakerNameEditor({
                 <Label className={`inline-flex items-center text-sm font-semibold px-2 py-0.5 rounded-full border mb-2 ${colorClass}`}>
                   {getSpeakerNumber(speakerId) > 0 ? `Falante ${getSpeakerNumber(speakerId)}` : speakerId}
                 </Label>
-                <Input
-                  value={currentName}
-                  onChange={(e) => handleNameChange(speakerId, e.target.value)}
-                  placeholder="Digite o nome..."
-                  className="w-full"
-                />
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={currentName}
+                    onChange={(e) => handleNameChange(speakerId, e.target.value)}
+                    placeholder="Digite o nome..."
+                    className="flex-1"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-9 w-9 p-0 shrink-0"
+                    onClick={() => playSample(speakerId)}
+                    disabled={!meetingFolderPath || !bestSegmentForSpeaker(speakerId)}
+                    title={
+                      !meetingFolderPath
+                        ? 'Áudio da reunião indisponível para amostra'
+                        : !bestSegmentForSpeaker(speakerId)
+                          ? 'Sem trecho com tempo para este falante'
+                          : playingSpeaker === speakerId
+                            ? 'Parar amostra'
+                            : 'Ouvir amostra da voz deste falante'
+                    }
+                  >
+                    {playingSpeaker === speakerId ? <Square className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                  </Button>
+                </div>
+                {sampleError === speakerId && (
+                  <p className="text-xs text-red-500 mt-1">Não foi possível carregar a amostra de voz.</p>
+                )}
               </div>
             );
           })}

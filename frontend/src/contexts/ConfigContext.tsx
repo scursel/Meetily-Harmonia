@@ -103,9 +103,13 @@ interface ConfigContextType {
   loadPreferences: () => Promise<void>;
   updateNotificationSettings: (settings: NotificationSettings) => Promise<void>;
 
-  // Speaker names mapping
-  speakerNamesMapping: SpeakerNamesMapping;
-  updateSpeakerNamesMapping: (mapping: SpeakerNamesMapping | ((prev: SpeakerNamesMapping) => SpeakerNamesMapping)) => void;
+  // Speaker names are scoped per meeting (diarization labels repeat across
+  // meetings; names must not carry over between recordings)
+  speakerNamesByMeeting: Record<string, SpeakerNamesMapping>;
+  updateSpeakerNamesForMeeting: (
+    meetingId: string | null | undefined,
+    mapping: SpeakerNamesMapping | ((prev: SpeakerNamesMapping) => SpeakerNamesMapping)
+  ) => void;
 }
 
 const ConfigContext = createContext<ConfigContextType | undefined>(undefined);
@@ -171,11 +175,18 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     return true;
   });
 
-  // Speaker names mapping state (localStorage)
-  const [speakerNamesMapping, setSpeakerNamesMapping] = useState<SpeakerNamesMapping>(() => {
+  // Speaker names per meeting (localStorage). The legacy global
+  // 'speakerNamesMapping' key is discarded: it ambiguously mixed names
+  // across meetings, which is exactly the bug being fixed.
+  const [speakerNamesByMeeting, setSpeakerNamesByMeeting] = useState<Record<string, SpeakerNamesMapping>>(() => {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('speakerNamesMapping');
-      return saved ? JSON.parse(saved) : {};
+      try {
+        localStorage.removeItem('speakerNamesMapping');
+        const saved = localStorage.getItem('speakerNamesByMeeting');
+        return saved ? JSON.parse(saved) : {};
+      } catch {
+        return {};
+      }
     }
     return {};
   });
@@ -430,12 +441,18 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     window.dispatchEvent(new CustomEvent('confidenceIndicatorChanged', { detail: checked }));
   }, []);
 
-  // Update speaker names mapping with localStorage persistence
-  const updateSpeakerNamesMapping = useCallback((mapping: SpeakerNamesMapping | ((prev: SpeakerNamesMapping) => SpeakerNamesMapping)) => {
-    setSpeakerNamesMapping(prev => {
-      const updated = typeof mapping === 'function' ? mapping(prev) : mapping;
+  // Update the speaker names mapping of ONE meeting (localStorage persistence)
+  const updateSpeakerNamesForMeeting = useCallback((
+    meetingId: string | null | undefined,
+    mapping: SpeakerNamesMapping | ((prev: SpeakerNamesMapping) => SpeakerNamesMapping)
+  ) => {
+    if (!meetingId) return;
+    setSpeakerNamesByMeeting(prev => {
+      const prevForMeeting = prev[meetingId] ?? {};
+      const updatedForMeeting = typeof mapping === 'function' ? mapping(prevForMeeting) : mapping;
+      const updated = { ...prev, [meetingId]: updatedForMeeting };
       if (typeof window !== 'undefined') {
-        localStorage.setItem('speakerNamesMapping', JSON.stringify(updated));
+        localStorage.setItem('speakerNamesByMeeting', JSON.stringify(updated));
       }
       return updated;
     });
@@ -578,8 +595,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     isLoadingPreferences,
     loadPreferences,
     updateNotificationSettings,
-    speakerNamesMapping,
-    updateSpeakerNamesMapping,
+    speakerNamesByMeeting,
+    updateSpeakerNamesForMeeting,
   }), [
     modelConfig,
     isModelConfigLoading,
@@ -605,8 +622,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     isLoadingPreferences,
     loadPreferences,
     updateNotificationSettings,
-    speakerNamesMapping,
-    updateSpeakerNamesMapping,
+    speakerNamesByMeeting,
+    updateSpeakerNamesForMeeting,
   ]);
 
   return (

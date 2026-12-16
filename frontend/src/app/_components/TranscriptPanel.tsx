@@ -34,14 +34,14 @@ export function TranscriptPanel({
   showModal
 }: TranscriptPanelProps) {
   // Contexts
-  const { transcripts, transcriptContainerRef, copyTranscript, meetingTitle, exportToMarkdown } = useTranscripts();
-  const { transcriptModelConfig, updateSpeakerNamesMapping, featureFlags } = useConfig();
+  const { transcripts, transcriptContainerRef, copyTranscript, meetingTitle, exportToMarkdown, currentMeetingId } = useTranscripts();
+  const { transcriptModelConfig, featureFlags } = useConfig();
   const { isRecording, isPaused } = useRecordingState();
   const { checkPermissions, isChecking, hasSystemAudio, hasMicrophone } = usePermissionCheck();
   const isLinux = useIsLinux();
   
-  // Get speaker names from custom hook
-  const { getSpeakerBadge } = useSpeakerNames();
+  // Get speaker names from custom hook (scoped to the live meeting)
+  const { getSpeakerBadge } = useSpeakerNames(currentMeetingId);
 
   // Local state for modals
   const [isSpeakerEditorOpen, setIsSpeakerEditorOpen] = useState(false);
@@ -65,11 +65,6 @@ export function TranscriptPanel({
   // Update speaker name mapping when button clicked
   const handleEditSpeakers = () => {
     setIsSpeakerEditorOpen(true);
-  };
-
-  // Save updated speaker names
-  const handleSaveSpeakerNames = (mapping: any) => {
-    updateSpeakerNamesMapping(mapping);
   };
 
   // Export markdown with summary option
@@ -179,6 +174,8 @@ export function TranscriptPanel({
         open={isSpeakerEditorOpen}
         onOpenChange={setIsSpeakerEditorOpen}
         detectedSpeakers={detectedSpeakers}
+        meetingId={currentMeetingId}
+        segments={transcripts}
       />
 
       {/* Transcript Export Modal */}
@@ -187,6 +184,7 @@ export function TranscriptPanel({
         onOpenChange={setIsExportModalOpen}
         transcripts={transcripts}
         meetingTitle={meetingTitle}
+        meetingId={currentMeetingId}
       />
 
       {/* Transcript content */}

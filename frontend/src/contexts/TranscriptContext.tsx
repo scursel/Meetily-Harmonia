@@ -7,7 +7,7 @@ import { useRecordingState } from './RecordingStateContext';
 import { transcriptService } from '@/services/transcriptService';
 import { recordingService } from '@/services/recordingService';
 import { indexedDBService } from '@/services/indexedDBService';
-import { readSpeakerNamesMapping, resolveSpeakerDisplayName } from '@/hooks/useSpeakerNames';
+import { readSpeakerNamesForMeeting, resolveSpeakerDisplayName } from '@/hooks/useSpeakerNames';
 
 interface TranscriptContextType {
   transcripts: Transcript[];
@@ -564,7 +564,9 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         groupedBySpeaker[speakerId].push(segment);
       });
 
-      const speakerNamesMapping = readSpeakerNamesMapping();
+      const speakerNamesMapping = readSpeakerNamesForMeeting(
+        currentMeetingId || sessionStorage.getItem('indexeddb_current_meeting_id')
+      );
 
       // Generate transcript content
       for (const [speakerId, segments] of Object.entries(groupedBySpeaker)) {

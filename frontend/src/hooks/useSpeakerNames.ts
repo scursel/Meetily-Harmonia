@@ -23,25 +23,55 @@ export function resolveSpeakerDisplayName(
 }
 
 /**
- * Read the speaker names mapping persisted in localStorage.
+ * Speaker names are scoped PER MEETING: diarization labels (speaker_1, ...)
+ * are only meaningful within their own recording, so names from one meeting
+ * must never carry over to another.
  */
-export function readSpeakerNamesMapping(): Record<string, string> {
+export const SPEAKER_NAMES_STORAGE_KEY = 'speakerNamesByMeeting';
+
+export type SpeakerNamesByMeeting = Record<string, Record<string, string>>;
+
+export function readAllSpeakerNames(): SpeakerNamesByMeeting {
   try {
-    const raw = localStorage.getItem('speakerNamesMapping');
+    const raw = localStorage.getItem(SPEAKER_NAMES_STORAGE_KEY);
     if (raw) {
-      return JSON.parse(raw) as Record<string, string>;
+      return JSON.parse(raw) as SpeakerNamesByMeeting;
     }
   } catch (error) {
-    console.error('Failed to read speakerNamesMapping from localStorage:', error);
+    console.error('Failed to read speakerNamesByMeeting from localStorage:', error);
   }
   return {};
+}
+
+export function readSpeakerNamesForMeeting(
+  meetingId?: string | null
+): Record<string, string> {
+  if (!meetingId) return {};
+  return readAllSpeakerNames()[meetingId] ?? {};
+}
+
+export function writeSpeakerNamesForMeeting(
+  meetingId: string | null | undefined,
+  mapping: Record<string, string>
+): void {
+  if (!meetingId) return;
+  try {
+    const all = readAllSpeakerNames();
+    all[meetingId] = mapping;
+    localStorage.setItem(SPEAKER_NAMES_STORAGE_KEY, JSON.stringify(all));
+  } catch (error) {
+    console.error('Failed to persist speakerNamesByMeeting:', error);
+  }
 }
 
 /**
  * Hook to get speaker name display logic with custom names support
  */
-export function useSpeakerNames() {
-  const { speakerNamesMapping } = useConfig();
+export function useSpeakerNames(meetingId?: string | null) {
+  const { speakerNamesByMeeting } = useConfig();
+  const speakerNamesMapping: Record<string, string> = meetingId
+    ? (speakerNamesByMeeting[meetingId] ?? {})
+    : {};
 
   /**
    * Get display name for a speaker (uses custom name if available)

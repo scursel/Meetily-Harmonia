@@ -35,7 +35,7 @@ export function TranscriptButtonGroup({
   meetingTitle = '',
   summary,
 }: TranscriptButtonGroupProps) {
-  const { betaFeatures, speakerNamesMapping, featureFlags } = useConfig();
+  const { betaFeatures, speakerNamesByMeeting, featureFlags } = useConfig();
   const [showRetranscribeDialog, setShowRetranscribeDialog] = useState(false);
   const [showSpeakerEditor, setShowSpeakerEditor] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
@@ -66,8 +66,8 @@ export function TranscriptButtonGroup({
   const getSpeakerDisplayName = (speakerId?: string): string | undefined => {
     if (!speakerId) return undefined;
     
-    // Check for custom name first
-    const customName = speakerNamesMapping[speakerId];
+    // Check for custom name first (scoped to this meeting)
+    const customName = meetingId ? speakerNamesByMeeting[meetingId]?.[speakerId] : undefined;
     if (customName) {
       return customName;
     }
@@ -180,6 +180,9 @@ export function TranscriptButtonGroup({
         open={showSpeakerEditor}
         onOpenChange={setShowSpeakerEditor}
         detectedSpeakers={detectedSpeakers}
+        meetingId={meetingId}
+        meetingFolderPath={meetingFolderPath}
+        segments={transcripts}
       />
 
       {/* Transcript Export Modal */}
@@ -189,6 +192,7 @@ export function TranscriptButtonGroup({
         transcripts={transcripts}
         meetingTitle={meetingTitle}
         summary={summary}
+        meetingId={meetingId}
       />
     </div>
   );

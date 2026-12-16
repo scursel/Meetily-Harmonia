@@ -58,7 +58,7 @@ export function TranscriptPanel({
   meetingTitle = '',
 }: TranscriptPanelProps) {
   // Get speaker name mapping from ConfigContext
-  const { getSpeakerBadge } = useSpeakerNames();
+  const { getSpeakerBadge } = useSpeakerNames(meetingId);
 
   // Convert transcripts to segments if pagination is not used but we want virtualization
   const convertedSegments = useMemo(() => {

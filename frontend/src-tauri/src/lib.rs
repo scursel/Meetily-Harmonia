@@ -410,6 +410,110 @@ fn read_audio_file(file_path: String) -> Result<Vec<u8>, String> {
     }
 }
 
+/// Resolve o arquivo de áudio de uma pasta de reunião (ou aceita o arquivo direto).
+fn resolve_meeting_audio_file(path: &str) -> Result<std::path::PathBuf, String> {
+    let path_buf = std::path::PathBuf::from(path);
+    if path_buf.is_file() {
+        return Ok(path_buf);
+    }
+    if !path_buf.is_dir() {
+        return Err(format!("Caminho de áudio não encontrado: {}", path));
+    }
+
+    let preferred = [
+        "audio.wav",
+        "audio.m4a",
+        "audio.mp4",
+        "audio.mp3",
+        "audio.ogg",
+        "audio.flac",
+        "audio.webm",
+    ];
+    let mut fallback: Option<std::path::PathBuf> = None;
+    let entries = std::fs::read_dir(&path_buf)
+        .map_err(|e| format!("Falha ao listar pasta da reunião: {}", e))?;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        if name.contains("16k") {
+            continue; // WAV temporário da diarização, não é a gravação
+        }
+        if preferred.contains(&name.as_str()) {
+            return Ok(entry.path());
+        }
+        let is_media = name.ends_with(".wav")
+            || name.ends_with(".m4a")
+            || name.ends_with(".mp4")
+            || name.ends_with(".mp3")
+            || name.ends_with(".ogg")
+            || name.ends_with(".flac")
+            || name.ends_with(".webm")
+            || name.ends_with(".mkv");
+        if is_media && fallback.is_none() {
+            fallback = Some(entry.path());
+        }
+    }
+    fallback.ok_or_else(|| format!("Nenhum arquivo de áudio na pasta: {}", path))
+}
+
+/// Extrai um trecho curto (máx. 15s) como WAV PCM 16k mono via ffmpeg com seek,
+/// para amostras de voz por falante sem carregar a gravação inteira.
+#[tauri::command]
+fn read_audio_clip(
+    file_path: String,
+    start_secs: f64,
+    duration_secs: f64,
+) -> Result<Vec<u8>, String> {
+    let resolved = resolve_meeting_audio_file(&file_path)?;
+    let ffmpeg = crate::audio::ffmpeg::find_ffmpeg_path()
+        .ok_or_else(|| "ffmpeg não encontrado".to_string())?;
+    let start = start_secs.max(0.0).min(86_400.0);
+    let duration = duration_secs.clamp(1.0, 15.0);
+
+    let mut command = std::process::Command::new(&ffmpeg);
+    command
+        .args([
+            "-v",
+            "error",
+            "-ss",
+            &format!("{:.3}", start),
+            "-i",
+            &resolved.to_string_lossy(),
+            "-t",
+            &format!("{:.3}", duration),
+            "-ac",
+            "1",
+            "-ar",
+            "16000",
+            "-f",
+            "wav",
+            "-",
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+        command.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+    }
+
+    let output = command
+        .output()
+        .map_err(|e| format!("Falha ao executar ffmpeg: {}", e))?;
+    if !output.status.success() {
+        return Err(format!(
+            "ffmpeg falhou ao extrair o trecho: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    if output.stdout.is_empty() {
+        return Err("ffmpeg não produziu áudio para o trecho".to_string());
+    }
+    Ok(output.stdout)
+}
+
 #[tauri::command]
 async fn save_transcript(file_path: String, content: String) -> Result<(), String> {
     log_info!("Saving transcript to: {}", file_path);
@@ -817,6 +921,7 @@ pub fn run() {
             is_recording,
             get_transcription_status,
             read_audio_file,
+            read_audio_clip,
             save_transcript,
             analytics::commands::init_analytics,
             analytics::commands::disable_analytics,

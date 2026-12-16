@@ -15,6 +15,7 @@ interface TranscriptExportProps {
   transcripts: Transcript[];
   meetingTitle?: string;
   summary?: any; // Could be SummaryDataResponse or Summary
+  meetingId?: string | null; // speaker names are scoped per meeting
 }
 
 export function TranscriptExport({
@@ -23,10 +24,11 @@ export function TranscriptExport({
   transcripts,
   meetingTitle,
   summary,
+  meetingId,
 }: TranscriptExportProps) {
   const [includeSummary, setIncludeSummary] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
-  const { getSpeakerDisplayName } = useSpeakerNames();
+  const { getSpeakerDisplayName } = useSpeakerNames(meetingId);
 
   // Format seconds from the start of the recording as [MM:SS]
   const formatRecordingTime = (seconds: number | undefined): string => {
